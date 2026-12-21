@@ -31,11 +31,13 @@
       deliveryRadiusMiles: null, // nightly FDA/USDA recall check against the menu (cloud mode)
       ntfyTopic: "",
       managerUrl: "",
+      qtyTiers: [], // e.g. [{ minQty: 3, off: 1 }, { minQty: 5, off: 2 }]
+      qtyTierMinPrice: 0,
     };
   }
 
   function buildDemoData(todayISO) {
-    const settings = { ...defaultSettings(), cashApp: "$FuelByBuzahDemo", zelle: "demo@fuelbybuzah.com" };
+    const settings = { ...defaultSettings(), cashApp: "$FuelByBuzahDemo", zelle: "demo@fuelbybuzah.com", qtyTiers: [{ minQty: 3, off: 1 }, { minQty: 5, off: 2 }], qtyTierMinPrice: 8 };
 
     const menu = [
       {

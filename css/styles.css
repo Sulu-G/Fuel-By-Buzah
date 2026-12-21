@@ -485,3 +485,7 @@ tr.recalled td { background: var(--bad-soft); }
 
 /* Narrow phones: the calendar has its own "This week" button. */
 @media (max-width: 420px) { .week-nav > [data-action="week-today"] { display: none; } }
+
+/* Quantity pricing */
+.tier-note { margin: -4px 0 2px; font-size: 0.85rem; font-weight: 650; color: var(--accent-text); }
+.tier-saved { color: var(--good); font-weight: 600; }

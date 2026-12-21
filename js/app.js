@@ -220,6 +220,7 @@
   }
 
   // ---------- v6 helpers: photos, allergens, delivery area, weekly plans ----------
+  const tierVal = (s, i, key) => { const t = L.qtyTiers(s)[i]; return t ? t[key] : 0; };
   const allergenText = (keys) => (keys || []).map((k) => L.ALLERGEN_LABELS[k] || k).join(", ");
   const safePhoto = (url) => (/^(https:\/\/|data:image\/(jpeg|webp|png);base64,)/.test(String(url || "")) ? url : "");
 
@@ -1408,6 +1409,19 @@
               <div class="field"><label for="s-pick">Pickup discount (%)</label><input type="number" id="s-pick" name="pickupDiscountPct" min="0" max="100" step="1" value="${s.pickupDiscountPct}" /></div>
               <div class="field"><label for="s-tax">Sales tax (%)</label><input type="number" id="s-tax" name="taxRatePct" min="0" max="30" step="0.01" value="${s.taxRatePct}" /></div>
             </div>
+            <fieldset class="field" style="border:0;padding:0;margin:0 0 12px">
+              <legend class="label-text">Quantity pricing <span class="muted">(more of the same meal, lower price each)</span></legend>
+              <div class="row">
+                <div class="field"><label for="s-t1q">Tier 1: at least (meals)</label><input type="number" id="s-t1q" name="tier1Qty" min="0" max="50" step="1" value="${tierVal(s, 0, "minQty")}" /></div>
+                <div class="field"><label for="s-t1o">Tier 1: $ off each</label><input type="number" id="s-t1o" name="tier1Off" min="0" step="0.5" value="${tierVal(s, 0, "off")}" /></div>
+              </div>
+              <div class="row">
+                <div class="field"><label for="s-t2q">Tier 2: at least (meals)</label><input type="number" id="s-t2q" name="tier2Qty" min="0" max="50" step="1" value="${tierVal(s, 1, "minQty")}" /></div>
+                <div class="field"><label for="s-t2o">Tier 2: $ off each</label><input type="number" id="s-t2o" name="tier2Off" min="0" step="0.5" value="${tierVal(s, 1, "off")}" /></div>
+                <div class="field"><label for="s-tmin">Only meals priced at least ($)</label><input type="number" id="s-tmin" name="qtyTierMinPrice" min="0" step="0.5" value="${s.qtyTierMinPrice || 0}" /></div>
+              </div>
+              <span class="small muted">Counts copies of one meal in an order. Leave a tier at 0 to turn it off.</span>
+            </fieldset>
             <div class="field">
               <span class="label-text">Friday orders</span>
               <div class="radio-group">
@@ -2032,6 +2046,10 @@
         lateOrders: fd.get("lateOrders") === "block" ? "block" : "fee",
         lateFee: nonNeg("lateFee", 0),
         macroDays: Math.min(Math.max(Math.round(nonNeg("macroDays", 5)) || 5, 1), 7),
+        qtyTiers: [[nonNeg("tier1Qty", 0), nonNeg("tier1Off", 0)], [nonNeg("tier2Qty", 0), nonNeg("tier2Off", 0)]]
+          .map(([q, off]) => ({ minQty: Math.round(q), off: L.round2(off) }))
+          .filter((t) => t.minQty >= 2 && t.off > 0),
+        qtyTierMinPrice: nonNeg("qtyTierMinPrice", 0),
       };
       render();
       persist({ type: "settings", settings: db.settings }).then((ok) => ok && toast("Settings saved."));

@@ -199,3 +199,27 @@ test("v6: next plan week matches the database rule", () => {
   assert.equal(L.planNextWeek({ ...plan, skipWeeks: ["2026-10-12", "2026-10-19"] }, "2026-10-07", false), "2026-10-26");
   assert.equal(L.planNextWeek({ ...plan, status: "paused" }, "2026-10-07", false), null);
 });
+
+test("quantity pricing: $1 off each at 3+, $2 off at 5+, add-ons under the minimum stay full price", () => {
+  const s = { pickupDiscountPct: 0, taxRatePct: 0, deliveryFee: 0, qtyTiers: [{ minQty: 5, off: 2 }, { minQty: 3, off: 1 }], qtyTierMinPrice: 8 };
+  const menu = L.indexById([{ id: "a", name: "Chipotle", price: 15 }, { id: "p", name: "Parfait", price: 5 }]);
+  assert.equal(L.tierUnitPrice(15, 2, s), 15);
+  assert.equal(L.tierUnitPrice(15, 3, s), 14);
+  assert.equal(L.tierUnitPrice(15, 5, s), 13);
+  assert.equal(L.tierUnitPrice(5, 6, s), 5);
+  assert.equal(L.lowestTierPrice(15, s), 13);
+  assert.equal(L.lowestTierPrice(5, s), null);
+  const t = L.orderTotals({ items: [{ mealId: "a", qty: 5 }, { mealId: "p", qty: 3 }], fulfillment: "pickup" }, menu, s);
+  assert.equal(t.subtotal, 80);
+  assert.equal(t.qtySavings, 10);
+  assert.equal(t.lines[0].unitPrice, 13);
+  assert.equal(t.total, 80);
+});
+
+test("quantity pricing is off when no tiers are set", () => {
+  const menu = L.indexById([{ id: "a", name: "A", price: 15 }]);
+  const t = L.orderTotals({ items: [{ mealId: "a", qty: 6 }], fulfillment: "pickup" }, menu, { pickupDiscountPct: 0 });
+  assert.equal(t.subtotal, 90);
+  assert.equal(t.qtySavings, 0);
+  assert.equal(L.lowestTierPrice(15, {}), null);
+});

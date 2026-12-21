@@ -95,6 +95,14 @@
     return { order, totals: L.orderTotals(order, menuById(), state.shop.settings), macros: L.orderMacros(order, menuById()) };
   }
 
+  /** "3+ $14 each · 5+ $13 each" under a meal's price, when quantity pricing applies to it. */
+  function tierNote(m) {
+    const s = state.shop.settings;
+    if (L.lowestTierPrice(m.price, s) == null) return "";
+    const parts = L.qtyTiers(s).map((t) => `${t.minQty}+ ${money(L.tierUnitPrice(m.price, t.minQty, s))} each`);
+    return `<p class="tier-note">${esc(parts.join(" · "))}</p>`;
+  }
+
   function macroChips(m) {
     return `<div class="macros">
       <span class="macro cal"><b>${Math.round(m.cal || 0)}</b> cal</span>
@@ -311,6 +319,7 @@
       <article class="card menu-card${photo ? " has-photo" : ""}${state.cart[m.id] ? " in-cart" : ""}${left === 0 ? " is-sold-out" : ""}" data-meal="${esc(m.id)}" ${hidden ? "hidden" : ""}>
         ${photo ? `<img class="menu-photo" src="${esc(photo)}" alt="${esc(m.name)}" loading="lazy" />` : ""}
         <div class="top"><h3>${esc(m.name)}</h3><span class="price">${money(m.price)}</span></div>
+        ${tierNote(m)}
         ${m.description ? `<p class="menu-desc">${esc(m.description)}</p>` : ""}
         ${macroChips(m.macros || {})}
         ${allergens.length ? `<div class="contains"><span>Contains:</span> ${allergens.map((k) => `<span class="allergen-chip">${esc(L.ALLERGEN_LABELS[k])}</span>`).join("")}</div>` : ""}
@@ -426,9 +435,10 @@
     $("#summary").innerHTML = `
       <div class="card-head"><h2>Your order</h2><span class="badge">${t.mealCount} meal${t.mealCount === 1 ? "" : "s"}</span></div>
       ${t.mealCount ? `
-        <div class="table-wrap"><table>${t.lines.map((l) => `<tr><td>${l.qty}× ${esc(l.name)}</td><td class="right num">${money(l.lineTotal)}</td></tr>`).join("")}</table></div>
+        <div class="table-wrap"><table>${t.lines.map((l) => `<tr><td>${l.qty}× ${esc(l.name)}${l.lineSavings ? `<div class="small tier-saved">${money(l.unitPrice)} each · saved ${money(l.lineSavings)}</div>` : ""}</td><td class="right num">${money(l.lineTotal)}</td></tr>`).join("")}</table></div>
         <div class="summary">
           <div class="line"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
+          ${t.qtySavings ? `<div class="line tier-saved"><span>Bulk savings included</span><span>${money(t.qtySavings)}</span></div>` : ""}
           ${t.pickupDiscount ? `<div class="line"><span>Pickup discount</span><span>−${money(t.pickupDiscount)}</span></div>` : ""}
           ${t.tax ? `<div class="line"><span>Tax</span><span>${money(t.tax)}</span></div>` : ""}
           ${t.deliveryFee ? `<div class="line"><span>Delivery</span><span>${money(t.deliveryFee)}</span></div>` : ""}

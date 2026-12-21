@@ -115,15 +115,49 @@
    * Pickup discount is a % off the food subtotal; delivery is a flat fee.
    * Tax applies to food only (after discount), not to delivery or late fees.
    */
+  /**
+   * Quantity pricing: the more of ONE meal in an order, the less each costs.
+   * settings.qtyTiers = [{ minQty: 3, off: 1 }, { minQty: 5, off: 2 }] → $1 off each at 3+, $2 off each at 5+.
+   * Meals priced under settings.qtyTierMinPrice (e.g. a $5 add-on) stay full price.
+   * Same rule as fuel_private.tier_unit_price in the database.
+   */
+  function qtyTiers(settings) {
+    return ((settings && settings.qtyTiers) || [])
+      .map((t) => ({ minQty: Math.round(Number(t.minQty)), off: round2(Number(t.off)) }))
+      .filter((t) => t.minQty >= 2 && t.off > 0)
+      .sort((a, b) => a.minQty - b.minQty);
+  }
+
+  function tierUnitPrice(price, qty, settings) {
+    const p = Number(price) || 0;
+    if (p < (Number(settings && settings.qtyTierMinPrice) || 0)) return p;
+    let off = 0;
+    for (const t of qtyTiers(settings)) if (qty >= t.minQty) off = Math.max(off, t.off);
+    return round2(Math.max(p - off, 0));
+  }
+
+  /** Lowest price per meal any tier reaches ("as low as"), or null if tiers don't apply to this meal. */
+  function lowestTierPrice(price, settings) {
+    const tiers = qtyTiers(settings);
+    if (!tiers.length) return null;
+    const low = tierUnitPrice(price, tiers[tiers.length - 1].minQty, settings);
+    return low < Number(price) ? low : null;
+  }
+
   function orderTotals(order, menuById, settings) {
     const lines = order.items
       .map((it) => {
         const meal = menuById.get(it.mealId);
         if (!meal) return null;
-        return { mealId: meal.id, name: meal.name, qty: it.qty, unitPrice: meal.price, lineTotal: round2(meal.price * it.qty) };
+        const unitPrice = tierUnitPrice(meal.price, it.qty, settings);
+        return {
+          mealId: meal.id, name: meal.name, qty: it.qty, basePrice: meal.price, unitPrice,
+          lineTotal: round2(unitPrice * it.qty), lineSavings: round2((meal.price - unitPrice) * it.qty),
+        };
       })
       .filter(Boolean);
 
+    const qtySavings = round2(lines.reduce((s, l) => s + l.lineSavings, 0));
     const subtotal = round2(lines.reduce((s, l) => s + l.lineTotal, 0));
     const pickupDiscount = order.fulfillment === "pickup" ? round2((subtotal * (settings.pickupDiscountPct || 0)) / 100) : 0;
     const taxable = round2(subtotal - pickupDiscount);
@@ -133,7 +167,7 @@
     const total = round2(taxable + tax + deliveryFee + lateFee);
     const mealCount = lines.reduce((s, l) => s + l.qty, 0);
 
-    return { lines, mealCount, subtotal, pickupDiscount, tax, deliveryFee, lateFee, total };
+    return { lines, mealCount, subtotal, qtySavings, pickupDiscount, tax, deliveryFee, lateFee, total };
   }
 
   // ---------- Macros ----------
@@ -387,6 +421,9 @@
     sumMacros,
     macroProgress,
     parseIngredientLine,
+    qtyTiers,
+    tierUnitPrice,
+    lowestTierPrice,
     formatIngredient,
     shoppingList,
     prepCounts,
