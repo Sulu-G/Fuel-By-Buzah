@@ -1,5 +1,5 @@
 /**
- * Fuel by Buzah — UI layer.
+ * Fuel by BuZah — UI layer.
  * Renders views from a single `db` object (persisted to localStorage) and a
  * small `ui` object (current tab, week, drafts). All business rules live in
  * logic.js; this file only reads/writes state and builds HTML.
@@ -1540,6 +1540,7 @@
         ${t.deliveryFee ? `<div class="line"><span>Delivery</span><span>${money(t.deliveryFee)}</span></div>` : ""}
         ${t.lateFee ? `<div class="line"><span>Late order fee</span><span>${money(t.lateFee)}</span></div>` : ""}
         <div class="line total"><span>Amount due</span><span>${money(t.total)}</span></div>
+        ${t.tax ? "" : `<div class="small muted">Meal prices include sales tax.</div>`}
       </div>
       <p class="small muted" style="margin-bottom:6px">Week's macros across ${t.mealCount} meals</p>
       ${macroChips(macros)}
@@ -1586,7 +1587,7 @@
     if (!db) return;
     document.body.classList.remove("logged-out");
     const sched = L.weekSchedule(ui.weekOf);
-    $("#brand-name").textContent = db.settings.businessName || "Fuel by Buzah";
+    $("#brand-name").textContent = db.settings.businessName || "Fuel by BuZah";
     $("#week-title").textContent = `Week of ${shortDate(ui.weekOf)}`;
     $("#week-sub").textContent = `Delivers ${longDate(sched.deliveryDay)}`;
     document.querySelectorAll("#tabs [data-tab]").forEach((b) => {
@@ -1597,7 +1598,7 @@
     const n = pendingCount();
     const ordersTab = $('#tabs [data-tab="orders"]');
     if (ordersTab) ordersTab.innerHTML = `Orders${n ? ` <span class="tab-badge" aria-label="${n} new">${n}</span>` : ""}`;
-    document.title = `${n ? `(${n}) ` : ""}${db.settings.businessName || "Fuel by Buzah"} — Meal Prep Manager`;
+    document.title = `${n ? `(${n}) ` : ""}${db.settings.businessName || "Fuel by BuZah"} — Meal Prep Manager`;
     if (routeMap) { routeMap.remove(); routeMap = null; }
     $("#app").innerHTML = ui.onboarding ? onboardingView() : views[ui.tab]();
     if (ui.tab === "deliveries" && $("#route-map")) drawRouteMap();
@@ -1609,10 +1610,10 @@
     db = null;
     ui.user = null;
     document.body.classList.add("logged-out");
-    $("#brand-name").textContent = "Fuel by Buzah";
+    $("#brand-name").textContent = "Fuel by BuZah";
     $("#app").innerHTML = `
       <section class="card auth-card">
-        <div class="logo-banner"><img src="img/logo-full.png" alt="Fuel by Buzah" width="282" height="600" /></div>
+        <div class="logo-banner"><img src="img/logo-full.png" alt="Fuel by BuZah" width="282" height="600" /></div>
         <h1>Sign in</h1>
         <p class="muted">Sign in to open your meal-prep manager. Your data syncs across your phone and computer.</p>
         ${message ? `<div class="errors" role="alert">${esc(message)}</div>` : ""}
@@ -2023,7 +2024,7 @@
       const nonNeg = (k, fallback) => { const v = num(fd.get(k)); return v >= 0 ? v : fallback; };
       db.settings = {
         ...db.settings,
-        businessName: String(fd.get("businessName") || "").trim() || "Fuel by Buzah",
+        businessName: String(fd.get("businessName") || "").trim() || "Fuel by BuZah",
         tagline: String(fd.get("tagline") || "").trim(),
         deliveryFee: nonNeg("deliveryFee", 0),
         pickupDiscountPct: Math.min(nonNeg("pickupDiscountPct", 0), 100),
@@ -2137,7 +2138,7 @@
           data = JSON.parse(reader.result);
           if (!isValidDb(data)) throw new Error("bad shape");
         } catch (_) {
-          toast("That file isn't a Fuel by Buzah backup.");
+          toast("That file isn't a Fuel by BuZah backup.");
           return;
         }
         delete data.settingsSaved;

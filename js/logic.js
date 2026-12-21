@@ -1,5 +1,5 @@
 /**
- * Fuel by Buzah — core business logic.
+ * Fuel by BuZah — core business logic.
  *
  * Pure functions only (no DOM, no storage) so they can be unit-tested in Node
  * and reused by the browser UI. Loaded as a plain <script> in the browser

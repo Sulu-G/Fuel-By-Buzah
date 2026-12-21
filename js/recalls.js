@@ -1,5 +1,5 @@
 /*
- * Fuel by Buzah — food recall helpers (plain-language health risks).
+ * Fuel by BuZah — food recall helpers (plain-language health risks).
  * Works in the browser (window.FuelRecalls) and in Node (require) for tests.
  *
  * The nightly check itself runs in the database (supabase/v5_recall_checks.sql):

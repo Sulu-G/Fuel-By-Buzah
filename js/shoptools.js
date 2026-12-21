@@ -1,5 +1,5 @@
 /*
- * Fuel by Buzah — small helpers for the customer ordering page:
+ * Fuel by BuZah — small helpers for the customer ordering page:
  * order deadline countdown, Cash App pay links, calendar events and
  * "same as last week" reorders. No DOM access, so it's unit-tested in Node.
  */
@@ -98,7 +98,7 @@
   function buildIcs(ev, now = new Date()) {
     const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
     return [
-      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Fuel by Buzah//Ordering//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Fuel by BuZah//Ordering//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
       "BEGIN:VEVENT",
       `UID:${icsEscape(ev.uid)}@fuelbybuzah`,
       `DTSTAMP:${stamp}`,

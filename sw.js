@@ -1,10 +1,10 @@
 /*
- * Fuel by Buzah — service worker (makes the pages installable and lets them
+ * Fuel by BuZah — service worker (makes the pages installable and lets them
  * open without a connection). Network first: you always get the latest
  * version when online; the cached copy is only a fallback when offline.
  * Only this site's own files are cached. Database calls go straight to Supabase.
  */
-const CACHE = "fuel-by-buzah-v1";
+const CACHE = "fuel-by-buzah-v2";
 const SHELL = [
   "./", "index.html", "order.html", "css/styles.css", "css/order.css",
   "js/config.js", "js/logic.js", "js/seed.js", "js/store.js", "js/route.js", "js/recalls.js", "js/app.js",

@@ -1,5 +1,5 @@
 /**
- * Fuel by Buzah — storage layer.
+ * Fuel by BuZah — storage layer.
  *
  * Two interchangeable backends with the same interface:
  *   - LocalStore: this browser's localStorage (demo mode / no config)

@@ -11,7 +11,7 @@
   /** Defaults for a brand-new account (no payment handles filled in). */
   function defaultSettings() {
     return {
-      businessName: "Fuel by Buzah",
+      businessName: "Fuel by BuZah",
       tagline: "Fitness-friendly meal prep, delivered Sunday",
       deliveryFee: 5,
       pickupDiscountPct: 5,

@@ -42,7 +42,7 @@ test("Cash App link fills in the amount", () => {
 });
 
 test("calendar file is a valid all-day event with escaped text", () => {
-  const ics = T.buildIcs({ uid: "order-ABC123", date: "2026-10-04", title: "Fuel by Buzah delivery (5 meals)", description: "Order #ABC123, $62.00\nDelivered to: 77 Oak St; Apt 2", location: "77 Oak St, Houston" }, new Date("2026-10-01T12:00:00Z"));
+  const ics = T.buildIcs({ uid: "order-ABC123", date: "2026-10-04", title: "Fuel by BuZah delivery (5 meals)", description: "Order #ABC123, $62.00\nDelivered to: 77 Oak St; Apt 2", location: "77 Oak St, Houston" }, new Date("2026-10-01T12:00:00Z"));
   assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
   assert.match(ics, /DTSTART;VALUE=DATE:20261004\r\n/);
   assert.match(ics, /DTEND;VALUE=DATE:20261005\r\n/);

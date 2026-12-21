@@ -1,5 +1,5 @@
 /**
- * Fuel by Buzah — customer ordering page.
+ * Fuel by BuZah — customer ordering page.
  *
  *   order.html?shop=<slug>   live ordering (Supabase: get_shop / place_order)
  *   order.html?demo          demo mode with sample menu, nothing is sent
@@ -224,7 +224,7 @@
       ${isDemo ? `<div class="demo-note">Demo mode: this uses a sample menu and orders aren't sent anywhere. <a href="index.html">Open the manager app</a></div>` : ""}
       <section class="hero">
         <div class="hero-brand">
-          <img class="hero-logo" src="img/logo-full.png" alt="Fuel by Buzah" width="282" height="600" />
+          <img class="hero-logo" src="img/logo-full.png" alt="Fuel by BuZah" width="282" height="600" />
           <div>
             <h1>Build your week of <span class="hl">meals</span></h1>
             <p>Pick your meals, see your macros, and choose delivery or pickup.</p>
@@ -434,6 +434,7 @@
           ${t.deliveryFee ? `<div class="line"><span>Delivery</span><span>${money(t.deliveryFee)}</span></div>` : ""}
           ${t.lateFee ? `<div class="line"><span>Late order fee</span><span>${money(t.lateFee)}</span></div>` : ""}
           <div class="line total"><span>Total</span><span>${money(t.total)}</span></div>
+          ${t.tax ? "" : `<div class="small muted">Meal prices include sales tax.</div>`}
         </div>
         <a class="btn" href="#checkout" style="width:100%">Continue to details</a>`
       : `<div class="empty" style="padding:16px 8px">Tap <strong>Add</strong> on a meal to start your order.</div>`}`;

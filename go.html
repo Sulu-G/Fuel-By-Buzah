@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fuel by BuZah</title>
+  <!--
+    The QR code on the printed cards points here, so the cards never need reprinting.
+    It uses a relative link, so it works on GitHub Pages, Vercel or your own domain.
+    To change where the QR code goes, edit TARGET below (all three places), then push.
+    Before launch: the survey. On launch day: the order page.
+  -->
+  <meta http-equiv="refresh" content="0; url=order.html?shop=fuel-by-buzah" />
+  <script>
+    var TARGET = "order.html?shop=fuel-by-buzah";
+    location.replace(TARGET + location.search.replace(/^\?/, TARGET.indexOf("?") > -1 ? "&" : "?"));
+  </script>
+  <style>body{margin:0;font-family:system-ui,sans-serif;background:#141414;color:#f2f2f2;display:grid;place-items:center;min-height:100vh}a{color:#c6f432}</style>
+</head>
+<body>
+  <p>Taking you to Fuel by BuZah… <a href="order.html?shop=fuel-by-buzah">Tap here if nothing happens.</a></p>
+</body>
+</html>

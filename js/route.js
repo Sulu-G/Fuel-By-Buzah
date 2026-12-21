@@ -1,5 +1,5 @@
 /**
- * Fuel by Buzah — delivery route planning.
+ * Fuel by BuZah — delivery route planning.
  *
  *  - geocodeAddress():   address → lat/lng (OpenStreetMap Nominatim, free)
  *  - fetchMatrix():      real driving times between every pair of points (OSRM)
