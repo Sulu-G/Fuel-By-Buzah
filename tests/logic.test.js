@@ -223,3 +223,30 @@ test("quantity pricing is off when no tiers are set", () => {
   assert.equal(t.qtySavings, 0);
   assert.equal(L.lowestTierPrice(15, {}), null);
 });
+
+test("insights: counts confirmed orders since a date, repeat customers, ZIPs and how people heard", () => {
+  const m = L.indexById([{ id: "a", name: "Chipotle", price: 15, macros: { protein: 63 } }, { id: "b", name: "Bagel", price: 13, macros: { protein: 46 } }]);
+  const s = { qtyTiers: [{ minQty: 3, off: 1 }], qtyTierMinPrice: 8 };
+  const orders = [
+    { id: "old", customerId: "x", weekOf: "2026-10-05", createdOn: "2026-10-05", items: [{ mealId: "a", qty: 9 }], fulfillment: "pickup", status: "confirmed" },
+    { id: "1", customerId: "c1", weekOf: "2026-12-21", createdOn: "2026-12-22", items: [{ mealId: "a", qty: 4 }], fulfillment: "delivery", status: "confirmed", contact: { address: "1 Main St, Richmond, TX 77407", heardFrom: "instagram" } },
+    { id: "2", customerId: "c1", weekOf: "2026-12-28", createdOn: "2026-12-29", items: [{ mealId: "b", qty: 1 }], fulfillment: "pickup", status: "confirmed", contact: {} },
+    { id: "3", customerId: "c2", weekOf: "2026-12-28", createdOn: "2026-12-30", items: [{ mealId: "b", qty: 2 }], fulfillment: "pickup", status: "confirmed", contact: { heardFrom: "card" } },
+    { id: "4", customerId: "c3", weekOf: "2026-12-28", createdOn: "2026-12-30", items: [{ mealId: "a", qty: 5 }], fulfillment: "pickup", status: "pending" },
+  ];
+  const r = L.insights(orders, m, new Map(), s, "2026-12-21");
+  assert.equal(r.orders, 3);
+  assert.equal(r.meals, 7);
+  assert.equal(r.customers, 2);
+  assert.equal(r.repeatCustomers, 1);
+  assert.equal(r.repeatRate, 50);
+  assert.equal(r.tierMeals, 4);
+  assert.equal(r.protein, 4 * 63 + 3 * 46);
+  assert.deepEqual(r.zips, [{ key: "77407", value: 1 }]);
+  assert.deepEqual(r.heardFrom.map((h) => h.key).sort(), ["card", "instagram"]);
+  assert.equal(r.bestSellers[0].name, "Chipotle");
+  assert.equal(L.zipOf("PO Box 12345, Houston TX 77002-1234"), "77002");
+  const w = L.weekRecap(orders.filter((o) => o.weekOf === "2026-12-28"), m);
+  assert.equal(w.meals, 3);
+  assert.equal(w.top.name, "Bagel");
+});

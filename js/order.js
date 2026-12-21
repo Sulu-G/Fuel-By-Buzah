@@ -26,6 +26,8 @@
   const slug = (params.get("shop") || "").trim().toLowerCase();
   const isDemo = params.has("demo");
   const LAST_KEY = `fuel-by-buzah:last-order:${isDemo ? "demo" : slug}`;
+  const HEARD_FROM = L.HEARD_FROM;
+  const isReturning = () => !!readJSON(LAST_KEY);
   const SHOP_KEY = "fuel-by-buzah:last-shop"; // so the home-screen app reopens the right shop
 
   const state = {
@@ -95,6 +97,49 @@
     return { order, totals: L.orderTotals(order, menuById(), state.shop.settings), macros: L.orderMacros(order, menuById()) };
   }
 
+  // ---------- Social proof, photos, FAQ ----------
+  const nf = (n) => Number(n || 0).toLocaleString("en-US");
+
+  function proofHtml() {
+    const st = state.shop.stats || {};
+    const show = Number(st.mealsServed) >= Math.max(1, Number(st.minToShow) || 25);
+    return `<div class="proof">
+      ${show ? `<span><b>${nf(st.mealsServed)}</b> meals served</span>${Number(st.proteinG) > 0 ? `<span><b>${nf(st.proteinG)}g</b> protein delivered</span>` : ""}` : ""}
+      <span class="proof-cred">Made by an ISSA-certified nutritionist &amp; trainer</span>
+    </div>`;
+  }
+
+  function popularRank(id) {
+    const top = (state.shop.stats && state.shop.stats.topMealIds) || [];
+    return top.indexOf(id);
+  }
+
+  function photoStripHtml() {
+    const shots = state.shop.menu.map((m) => ({ m, src: safePhoto(m.photo) })).filter((x) => x.src).slice(0, 6);
+    if (shots.length < 2) return "";
+    return `<div class="photo-strip" aria-label="This week's meals">${shots.map(({ m, src }) =>
+      `<a href="#meal-${esc(m.id)}" class="photo-strip-item"><img src="${esc(src)}" alt="${esc(m.name)}" loading="lazy" /><span>${esc(m.name)}</span></a>`).join("")}</div>`;
+  }
+
+  function faqHtml() {
+    const s = state.shop.settings;
+    const pays = paymentOptions().map((p) => p.label);
+    const payText = pays.length > 1 ? `${pays.slice(0, -1).join(", ")} or ${pays[pays.length - 1]}` : pays[0] || "the payment options at checkout";
+    const tiers = L.qtyTiers(s);
+    const items = [
+      ["When do I get my meals?", `Order by Thursday at 11:59 PM. Meals are cooked fresh and delivered (or ready for pickup) on Sunday.${s.lateOrders === "fee" ? ` Friday orders are accepted with a ${money(s.lateFee)} late fee.` : " Orders placed after Thursday go to the following week."}`],
+      ["Where do you deliver?", `Richmond and Greater Houston. Delivery is ${Number(s.deliveryFee) > 0 ? money(s.deliveryFee) : "free"}${Number(s.pickupDiscountPct) > 0 ? `, or pick up and save ${s.pickupDiscountPct}%` : ""}. Enter your address at checkout and we'll confirm.`],
+      ["How long do the meals last?", "Keep them in the fridge and eat within 3–4 days. Freeze any you won't get to by then."],
+      ["How do I reheat them?", "Take out the sauce cups, crack the lid, and microwave for 2–3 minutes until hot all the way through. Stir halfway for rice bowls. Parfaits are eaten cold."],
+      ["What about allergies?", "Each meal lists its major allergens, and you can hide meals with the filter above the menu. Everything is made in a shared kitchen, so traces are possible. Tell us about any allergy in the order notes."],
+      ["How do I pay?", `We text you to confirm your order. Pay with ${payText}.`],
+      ...(tiers.length ? [["Do you have deals for bigger orders?", `Yes. Order ${tiers.map((t) => `${t.minQty}+ of the same meal for ${money(t.off)} off each`).join(", or ")}.${Number(s.qtyTierMinPrice) > 0 ? ` Add-ons under ${money(s.qtyTierMinPrice)} stay full price.` : ""}`]] : []),
+      ["Can I change or cancel my order?", "Yes, before Thursday's cutoff. Reply to your confirmation text, or use Track order at the top of this page."],
+    ];
+    return `<h2 class="section-title" id="faq">Questions</h2>
+      <section class="card faq">${items.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>`;
+  }
+
   /** "3+ $14 each · 5+ $13 each" under a meal's price, when quantity pricing applies to it. */
   function tierNote(m) {
     const s = state.shop.settings;
@@ -119,9 +164,10 @@
     const msg = {
       open: `Order by <strong>${shortDay(sched.ordersClose)}</strong> for <strong>${longDate(delivery)}</strong>.`,
       late: `Late order: a ${money(w.lateFee)} fee applies. Ready <strong>${longDate(delivery)}</strong>.`,
-      closed: `This week's orders are closed. Your order will be for <strong>${longDate(delivery)}</strong>.`,
+      closed: `Now taking orders for <strong>${longDate(delivery)}</strong>. Order by <strong>${shortDay(sched.ordersClose)}</strong>.`,
     }[w.status];
-    return `<div class="banner ${w.status}"><span class="dot"></span><span>${msg}</span></div>${countdownHtml()}`;
+    // "closed" only means this week's cutoff passed; orders roll to next week, so it reads as open, not as an error.
+    return `<div class="banner ${w.status === "closed" ? "open" : w.status}"><span class="dot"></span><span>${msg}</span></div>${countdownHtml()}`;
   }
 
   /** "Orders close in 1 day 6 hrs · Thu 11:59 PM" — refreshed every 30 seconds. */
@@ -238,6 +284,8 @@
             <p>Pick your meals, see your macros, and choose delivery or pickup.</p>
           </div>
         </div>
+        ${proofHtml()}
+        ${photoStripHtml()}
         <div id="window-banner">${windowBanner()}</div>
       </section>
       ${welcomeHtml(c)}
@@ -277,6 +325,13 @@
                 <label for="c-notes">Notes (optional)</label>
                 <input type="text" id="c-notes" name="notes" maxlength="500" placeholder="Allergies, gate code, swaps…" />
               </div>
+              ${isReturning() ? "" : `<div class="field">
+                <label for="c-heard">How did you hear about us? (optional)</label>
+                <select id="c-heard" name="heardFrom">
+                  <option value="">Choose one</option>
+                  ${HEARD_FROM.map(([v, label]) => `<option value="${v}">${label}</option>`).join("")}
+                </select>
+              </div>`}
               ${s.plansEnabled !== false ? `<label class="repeat-box">
                 <input type="checkbox" id="c-repeat" ${state.repeat ? "checked" : ""} />
                 <span><strong>Repeat this order every week</strong>
@@ -287,6 +342,7 @@
               <p class="small muted" style="margin:10px 0 0">We'll text you to confirm. You pay after your order is confirmed.</p>
             </form>
           </section>
+          ${faqHtml()}
         </div>
 
         <aside class="shop-side">
@@ -316,8 +372,9 @@
     const left = m.remaining == null ? null : Math.max(0, Number(m.remaining));
     const stock = left === 0 ? `<span class="stock out">Sold out this week</span>` : left != null && left <= 5 ? `<span class="stock low">Only ${left} left</span>` : "";
     return `
-      <article class="card menu-card${photo ? " has-photo" : ""}${state.cart[m.id] ? " in-cart" : ""}${left === 0 ? " is-sold-out" : ""}" data-meal="${esc(m.id)}" ${hidden ? "hidden" : ""}>
+      <article class="card menu-card${photo ? " has-photo" : ""}${state.cart[m.id] ? " in-cart" : ""}${left === 0 ? " is-sold-out" : ""}" id="meal-${esc(m.id)}" data-meal="${esc(m.id)}" ${hidden ? "hidden" : ""}>
         ${photo ? `<img class="menu-photo" src="${esc(photo)}" alt="${esc(m.name)}" loading="lazy" />` : ""}
+        ${popularRank(m.id) === 0 ? `<span class="pop-badge">Most ordered</span>` : popularRank(m.id) === 1 ? `<span class="pop-badge">Popular</span>` : ""}
         <div class="top"><h3>${esc(m.name)}</h3><span class="price">${money(m.price)}</span></div>
         ${tierNote(m)}
         ${m.description ? `<p class="menu-desc">${esc(m.description)}</p>` : ""}
@@ -785,6 +842,7 @@
       address: state.fulfillment === "delivery" ? contact.address : "",
       paymentMethod: state.payment,
       notes: String(fd.get("notes") || "").trim(),
+      heardFrom: HEARD_FROM.some(([v]) => v === fd.get("heardFrom")) ? String(fd.get("heardFrom")) : "",
       items,
       targets: Object.fromEntries(L.MACRO_KEYS.filter((k) => state.goals[k] > 0).map((k) => [k, state.goals[k]])),
       repeatWeekly: !!state.repeat && state.shop.settings.plansEnabled !== false,
@@ -939,6 +997,7 @@
         tagline: d.settings.tagline,
         today: L.toISODate(new Date()),
         settings: d.settings,
+        stats: { mealsServed: 128, proteinG: 5640, topMealIds: d.menu.slice(0, 2).map((m) => m.id), minToShow: 25 },
         menu: (() => {
           const w = L.orderWindow(L.toISODate(new Date()), d.settings).weekOf;
           const sold = L.soldForWeek(d.orders.map((o) => ({ ...o, weekOf: w })), w);

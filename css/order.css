@@ -187,3 +187,30 @@ body.shop .topbar-inner { display: flex; align-items: center; justify-content: s
 .link-btn { font: inherit; font-size: 0.82rem; background: none; border: 0; padding: 0; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
 .danger-text { color: var(--bad) !important; }
 .paid-box { color: var(--good); font-weight: 600; }
+
+/* Social proof under the headline */
+.proof { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 14px; font-size: 0.92rem; color: var(--muted); }
+.proof b { color: var(--lime); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.proof-cred { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; border: 1px solid #D6B23C; color: var(--text); font-weight: 600; font-size: 0.85rem; }
+@media (max-width: 640px) { .proof { justify-content: center; } }
+
+/* This week's meals, as a scrollable photo row */
+.photo-strip { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 0 10px; margin: 0 0 12px; }
+.photo-strip-item { flex: 0 0 180px; scroll-snap-align: start; text-decoration: none; color: var(--text); }
+.photo-strip-item img { width: 180px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; display: block; border: 1px solid var(--border); }
+.photo-strip-item span { display: block; font-size: 0.8rem; font-weight: 600; margin-top: 6px; line-height: 1.25; }
+.photo-strip-item:hover img, .photo-strip-item:focus-visible img { border-color: var(--lime); }
+
+/* "Most ordered" / "Popular" tag on a menu card */
+.menu-card { position: relative; }
+.pop-badge { align-self: flex-start; display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--lime); color: #121214; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.menu-card.has-photo .pop-badge { position: absolute; top: 12px; left: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.5); }
+
+/* FAQ */
+.faq details { border-bottom: 1px solid var(--border); padding: 12px 0; }
+.faq details:last-child { border-bottom: 0; }
+.faq summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; color: var(--lime); font-weight: 800; }
+.faq details[open] summary::after { content: "–"; }
+.faq p { margin: 8px 0 0; color: var(--muted); line-height: 1.5; }

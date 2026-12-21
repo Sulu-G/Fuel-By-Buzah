@@ -118,6 +118,7 @@
       quotedTotal: r.quoted_total == null ? null : Number(r.quoted_total),
       contact: r.contact || {},
       ...(r.plan_id ? { planId: r.plan_id } : {}),
+      ...(r.created_at ? { createdAt: r.created_at } : {}),
     }),
     meal_plans: (r) => ({
       id: r.id,

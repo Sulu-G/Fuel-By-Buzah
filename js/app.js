@@ -8,7 +8,8 @@
   "use strict";
 
   const L = window.FuelLogic;
-  const TABS = ["dashboard", "orders", "menu", "customers", "prep", "deliveries", "settings"];
+  const STATS_SINCE_DEFAULT = "2026-12-21"; // first real week; earlier orders were tests
+  const TABS = ["dashboard", "insights", "orders", "menu", "customers", "prep", "deliveries", "settings"];
 
   // ---------- Helpers ----------
   const $ = (sel, el = document) => el.querySelector(sel);
@@ -409,6 +410,7 @@
             ${addr ? `<div class="small"><span class="muted">Deliver to:</span> ${esc(addr)}</div>` : ""}
             ${addrDiffers ? `<div class="small warn-text">Different from the address on file (${esc(c.address)}).</div>` : ""}
             ${o.notes ? `<div class="small"><span class="muted">Notes:</span> ${esc(o.notes)}</div>` : ""}
+            ${ct.heardFrom && L.HEARD_FROM_LABELS[ct.heardFrom] ? `<div class="small"><span class="muted">Heard about us:</span> ${esc(L.HEARD_FROM_LABELS[ct.heardFrom])}</div>` : ""}
             ${priceChanged ? `<div class="small warn-text">They were quoted ${money(o.quotedTotal)}. Your prices changed since then.</div>` : ""}
             <div class="btn-row" style="margin-top:10px">
               <button class="btn btn-sm" data-action="confirm-order" data-id="${o.id}">Confirm</button>
@@ -796,6 +798,106 @@
   }
 
   let routeMap = null;
+  // ---------- Weekly recap image (Instagram 1080 × 1350) ----------
+  function loadImage(src) {
+    return new Promise((resolve) => {
+      if (!src) return resolve(null);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  function wrapLines(g, text, maxW) {
+    const words = String(text).split(/\s+/);
+    const lines = [];
+    let line = "";
+    for (const w of words) {
+      const test = line ? `${line} ${w}` : w;
+      if (g.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  async function drawRecap(canvas) {
+    const { menuById, weekOrders } = ctx();
+    const r = L.weekRecap(weekOrders, menuById);
+    const top = r.top ? menuById.get(r.top.mealId) : null;
+    const [logo, photo] = await Promise.all([loadImage("img/logo-full.png"), loadImage(top && top.photo)]);
+    const g = canvas.getContext("2d");
+    const W = 1080, H = 1350, LIME = "#C4FF57", INK = "#121214", WHITE = "#F5F5F0", GRAY = "#A6A6AB", GOLD = "#D6B23C";
+    const F = (wt, px) => `${wt} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+    g.fillStyle = INK; g.fillRect(0, 0, W, H);
+    // corner shards
+    g.fillStyle = "rgba(196,255,87,0.07)"; g.beginPath(); g.moveTo(620, 0); g.lineTo(W, 0); g.lineTo(W, 300); g.closePath(); g.fill();
+    g.fillStyle = "rgba(214,178,60,0.14)"; g.beginPath(); g.moveTo(0, H); g.lineTo(0, H - 260); g.lineTo(300, H); g.closePath(); g.fill();
+
+    if (logo) g.drawImage(logo, 80, 70, 141, 300);
+    g.fillStyle = GRAY; g.font = F(700, 30); g.fillText(`WEEK OF ${shortDate(ui.weekOf).toUpperCase()}`, 270, 140);
+    g.fillStyle = WHITE; g.font = F(900, 84); g.fillText("THIS WEEK", 266, 235);
+    g.fillStyle = LIME; g.fillText("AT FUEL", 266, 325);
+
+    const stat = (x, y, value, label) => {
+      g.fillStyle = LIME; g.font = F(900, 120); g.fillText(value, x, y);
+      g.fillStyle = WHITE; g.font = F(700, 34); g.fillText(label, x, y + 52);
+    };
+    stat(80, 560, r.meals.toLocaleString(), "meals cooked");
+    stat(560, 560, `${r.protein.toLocaleString()}g`, "protein delivered");
+    g.fillStyle = GOLD; g.fillRect(80, 660, 140, 6);
+
+    g.fillStyle = GRAY; g.font = F(700, 30); g.fillText("MOST ORDERED", 80, 740);
+    let y = 740;
+    if (photo) {
+      const pw = 920, ph = 340, px = 80, py = 770;
+      g.save(); g.beginPath();
+      if (g.roundRect) g.roundRect(px, py, pw, ph, 28); else g.rect(px, py, pw, ph);
+      g.clip();
+      const sc = Math.max(pw / photo.width, ph / photo.height);
+      g.drawImage(photo, px + (pw - photo.width * sc) / 2, py + (ph - photo.height * sc) / 2, photo.width * sc, photo.height * sc);
+      g.restore();
+      y = py + ph + 70;
+    } else y = 820;
+    g.fillStyle = WHITE; g.font = F(900, 56);
+    for (const line of wrapLines(g, top ? top.name : "—", 920).slice(0, 2)) { g.fillText(line, 80, y); y += 64; }
+    if (!photo) {
+      // No photo: fill the space with the week's other numbers.
+      y += 40;
+      if (r.runnersUp.length) {
+        g.fillStyle = GRAY; g.font = F(700, 30); g.fillText("ALSO POPULAR", 80, y); y += 56;
+        g.fillStyle = WHITE; g.font = F(700, 42);
+        for (const c of r.runnersUp) { g.fillText(wrapLines(g, c.name, 920)[0], 80, y); y += 56; }
+        y += 30;
+      }
+      if (y < H - 260) { stat(80, Math.max(y + 90, 1060), String(r.customers), r.customers === 1 ? "person fed" : "people fed"); }
+    }
+
+    g.fillStyle = LIME; g.fillRect(0, H - 130, W, 130);
+    g.fillStyle = INK; g.font = F(900, 40); g.fillText("ORDER BY THURSDAY · DELIVERED SUNDAY", 80, H - 72);
+    g.font = F(700, 28); g.fillText(`${location.host || "fuel-by-buzah.vercel.app"}  ·  @buzahtheleo`, 80, H - 30);
+    return canvas;
+  }
+
+  async function downloadRecap() {
+    const c = document.createElement("canvas");
+    c.width = 1080; c.height = 1350;
+    await drawRecap(c);
+    try {
+      c.toBlob((blob) => {
+        if (!blob) return toast("Couldn't make the image. Try again.");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `fuel-recap-${ui.weekOf}.png`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      }, "image/png");
+    } catch (_) {
+      toast("Couldn't make the image. The meal photo may be blocking it; try again after re-uploading the photo.");
+    }
+  }
+
   async function drawRouteMap() {
     const el = $("#route-map");
     const route = ui.route;
@@ -1072,6 +1174,70 @@
             const c = customersById.get(o.customerId);
             return `<tr><td>${esc(c ? c.name : "Unknown")}<div class="muted small">${t.mealCount} meals · ${shortDate(o.createdOn)}</div></td><td>${fulfillmentBadges(o)}</td><td class="right num">${money(t.total)}</td></tr>`;
           }).join("")}</table></div>` : `<div class="empty">Nothing yet — <a href="#orders" data-action="goto" data-to="orders">add an order</a>.</div>`}
+        </section>
+      </div>`;
+    },
+
+    insights() {
+      const { menuById, customersById, weekOrders, s } = ctx();
+      const since = s.statsSince || STATS_SINCE_DEFAULT;
+      const r = L.insights(db.orders, menuById, customersById, s, since);
+      const bars = (rows, fmt = (v) => v) => {
+        const max = Math.max(1, ...rows.map((x) => x.value));
+        return `<div class="hbar-list">${rows.map((x) => `
+          <div class="hbar"><span>${esc(x.label || x.key)}</span><span class="right num">${fmt(x.value)}</span>
+            <div class="track"><span style="width:${(x.value / max) * 100}%"></span></div></div>`).join("")}</div>`;
+      };
+      const none = (msg) => `<div class="empty">${msg}</div>`;
+      const bestDay = r.byDay.slice().sort((a, b) => b.value - a.value)[0];
+      const recap = L.weekRecap(weekOrders, menuById);
+      return `
+      <section class="card" style="margin-bottom:16px">
+        <form data-form="insights-since" class="row" style="align-items:flex-end;gap:12px;flex-wrap:wrap" novalidate>
+          <div class="field" style="margin:0"><label for="i-since">Count orders from</label><input type="date" id="i-since" name="statsSince" value="${esc(since)}" /></div>
+          <button class="btn btn-ghost btn-sm" type="submit">Update</button>
+          <span class="small muted" style="flex:1 1 260px">Orders before this date (like test orders) are left out here and in the counters customers see on your order page. Only confirmed orders count.</span>
+        </form>
+      </section>
+      <div class="stats">
+        <div class="card stat"><div class="label">Meals sold</div><div class="value">${r.meals}</div><div class="hint">${r.orders} orders · ${r.avgMeals} meals each</div></div>
+        <div class="card stat"><div class="label">Revenue</div><div class="value">${money(r.revenue)}</div><div class="hint">${money(r.avgOrder)} per order</div></div>
+        <div class="card stat"><div class="label">Customers</div><div class="value">${r.customers}</div><div class="hint">${r.repeatRate}% came back (${r.repeatCustomers})</div></div>
+        <div class="card stat"><div class="label">Protein served</div><div class="value">${r.protein.toLocaleString()} g</div><div class="hint">${r.tierShare}% of meals at bulk prices</div></div>
+      </div>
+      <div class="grid grid-2">
+        <section class="card">
+          <div class="card-head"><h2>Best sellers</h2></div>
+          ${r.bestSellers.length ? bars(r.bestSellers.map((b) => ({ key: b.name, value: b.qty }))) : none("No confirmed orders yet.")}
+          <p class="small muted" style="margin-top:10px">Feature your top meal in posts and keep it on the menu when you rotate.</p>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>How customers found you</h2></div>
+          ${r.heardFrom.length ? bars(r.heardFrom.map((h) => ({ key: h.key, label: L.HEARD_FROM_LABELS[h.key] || h.key, value: h.value }))) : none("Answers to “How did you hear about us?” from new customers will show up here.")}
+          <p class="small muted" style="margin-top:10px">Spend your time where customers come from.</p>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>When people order</h2></div>
+          ${r.orders ? bars(r.byDay) : none("No orders yet.")}
+          ${r.byTime.length ? `<h3 style="margin-top:16px">Time of day</h3>${bars(r.byTime)}` : ""}
+          ${r.orders && bestDay.value ? `<p class="small muted" style="margin-top:10px">Most orders come in on <strong>${esc(bestDay.key)}</strong>. Post the day before and the morning of.</p>` : ""}
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>Where deliveries go</h2></div>
+          ${r.zips.length ? `<div class="table-wrap"><table><tr><th>ZIP code</th><th class="right">Deliveries</th></tr>${r.zips.map((z) => `<tr><td>${esc(z.key)}</td><td class="right num">${z.value}</td></tr>`).join("")}</table></div>` : none("Delivery ZIP codes will show up here.")}
+          <p class="small muted" style="margin-top:10px">${r.deliveries} delivery · ${r.pickups} pickup. Hand out cards and flyers in your top ZIP codes.</p>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>Meals by week</h2></div>
+          ${r.weeks.length ? bars(r.weeks.map((w) => ({ key: `Week of ${shortDate(w.key)}`, value: w.value }))) : none("No weeks yet.")}
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>Weekly recap post</h2><span class="muted small">Week of ${shortDate(ui.weekOf)}</span></div>
+          ${recap.meals ? `
+            <canvas id="recap-canvas" width="1080" height="1350" style="width:100%;max-width:320px;display:block;margin:0 auto 12px;border-radius:12px" aria-label="Recap image preview"></canvas>
+            <div class="btn-row" style="justify-content:center"><button class="btn" type="button" data-action="recap-download">Download image</button></div>
+            <p class="small muted" style="margin-top:10px;text-align:center">Uses the week picked at the top. Ready for Instagram (1080 × 1350).</p>`
+          : none("No confirmed orders this week yet. Pick another week at the top, or check back after you confirm orders.")}
         </section>
       </div>`;
     },
@@ -1616,6 +1782,7 @@
     if (routeMap) { routeMap.remove(); routeMap = null; }
     $("#app").innerHTML = ui.onboarding ? onboardingView() : views[ui.tab]();
     if (ui.tab === "deliveries" && $("#route-map")) drawRouteMap();
+    if (ui.tab === "insights" && $("#recap-canvas")) drawRecap($("#recap-canvas"));
     if (ui.tab === "orders" && db.settings.kitchenGeo) fillDistances();
   }
 
@@ -1698,6 +1865,7 @@
     "cal-pick": (el) => { ui.weekOf = el.dataset.week; closeWeekPicker(true); render(); },
     "cal-this": () => { ui.weekOf = L.orderWindow(today(), db.settings).weekOf; closeWeekPicker(true); render(); },
     goto: (el) => setTab(el.dataset.to),
+    "recap-download": () => downloadRecap(),
     invoice: (el) => openInvoice(el.dataset.id),
     "close-modal": closeModal,
     "print-invoice": () => {
@@ -2031,6 +2199,13 @@
       ui.editCustomerId = null; ui.customerDraft = null; ui.errors = {};
       render();
       persist({ type: "upsert", kind: "customers", row: saved });
+    },
+
+    "insights-since"(form) {
+      const v = String(new FormData(form).get("statsSince") || "");
+      db.settings = { ...db.settings, statsSince: /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : STATS_SINCE_DEFAULT };
+      render();
+      persist({ type: "settings", settings: db.settings }).then((ok) => ok && toast("Updated."));
     },
 
     settings(form) {

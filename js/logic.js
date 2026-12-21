@@ -316,6 +316,107 @@
 
   // ---------- Weekly summary ----------
 
+  // ---------- Insights (promotion stats) ----------
+
+  /** Pull a 5-digit ZIP out of an address ("…Richmond, TX 77407" → "77407"). */
+  function zipOf(address) {
+    const m = String(address || "").match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/);
+    return m ? m[1] : "";
+  }
+
+  function countBy(list, keyFn, valFn = () => 1) {
+    const map = new Map();
+    for (const x of list) {
+      const k = keyFn(x);
+      if (k == null || k === "") continue;
+      map.set(k, (map.get(k) || 0) + valFn(x));
+    }
+    return [...map.entries()].map(([key, value]) => ({ key, value })).sort((a, b) => b.value - a.value || String(a.key).localeCompare(String(b.key)));
+  }
+
+  /**
+   * All-time numbers for promotion, from confirmed orders on or after `since` (YYYY-MM-DD).
+   * Uses the price the customer was quoted when there is one, else today's prices.
+   */
+  function insights(orders, menuById, customersById, settings, since) {
+    const list = (orders || []).filter((o) => (!o.status || o.status === "confirmed") && (!since || o.weekOf >= since));
+    let revenue = 0;
+    let meals = 0;
+    let protein = 0;
+    let tierMeals = 0;
+    const perOrder = [];
+    for (const o of list) {
+      const t = orderTotals(o, menuById, settings);
+      const total = o.quotedTotal != null ? o.quotedTotal : t.total;
+      revenue += total;
+      meals += t.mealCount;
+      protein += orderMacros(o, menuById).protein;
+      for (const l of t.lines) if (l.lineSavings > 0) tierMeals += l.qty;
+      perOrder.push({ o, t, total });
+    }
+
+    const byCustomer = countBy(list, (o) => o.customerId);
+    const customers = byCustomer.length;
+    const repeat = byCustomer.filter((c) => new Set(list.filter((o) => o.customerId === c.key).map((o) => o.weekOf)).size >= 2).length;
+
+    const bestSellers = prepCounts(list, menuById).slice(0, 8);
+    const weeks = countBy(perOrder, (x) => x.o.weekOf, (x) => x.t.mealCount).sort((a, b) => a.key.localeCompare(b.key)).slice(-8);
+    const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const byDayMap = new Map(DAYS.map((d) => [d, 0]));
+    for (const o of list) {
+      const d = o.createdAt ? new Date(o.createdAt) : parseDate(o.createdOn);
+      byDayMap.set(DAYS[d.getDay()], byDayMap.get(DAYS[d.getDay()]) + 1);
+    }
+    const byDay = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => ({ key: d, value: byDayMap.get(d) }));
+    const timed = list.filter((o) => o.createdAt);
+    const SLOTS = [["Morning", 5, 12], ["Afternoon", 12, 17], ["Evening", 17, 21], ["Late night", 21, 29]];
+    const byTime = timed.length ? SLOTS.map(([key, from, to]) => ({
+      key, value: timed.filter((o) => { const h = new Date(o.createdAt).getHours(); const hh = h < 5 ? h + 24 : h; return hh >= from && hh < to; }).length,
+    })) : [];
+    const zips = countBy(list.filter((o) => o.fulfillment === "delivery"), (o) => {
+      const c = customersById && customersById.get(o.customerId);
+      return zipOf((o.contact && o.contact.address) || (c && c.address));
+    }).slice(0, 8);
+    const heardFrom = countBy(list, (o) => (o.contact && o.contact.heardFrom) || null);
+
+    return {
+      orders: list.length,
+      meals,
+      revenue: round2(revenue),
+      avgOrder: list.length ? round2(revenue / list.length) : 0,
+      avgMeals: list.length ? Math.round((meals / list.length) * 10) / 10 : 0,
+      protein: Math.round(protein),
+      customers,
+      repeatCustomers: repeat,
+      repeatRate: customers ? Math.round((repeat / customers) * 100) : 0,
+      deliveries: list.filter((o) => o.fulfillment === "delivery").length,
+      pickups: list.filter((o) => o.fulfillment === "pickup").length,
+      tierMeals,
+      tierShare: meals ? Math.round((tierMeals / meals) * 100) : 0,
+      bestSellers,
+      weeks,
+      byDay,
+      byTime,
+      zips,
+      heardFrom,
+    };
+  }
+
+  /** One week's recap for the Instagram graphic. */
+  function weekRecap(weekOrders, menuById) {
+    const list = (weekOrders || []).filter((o) => !o.status || o.status === "confirmed");
+    const counts = prepCounts(list, menuById);
+    let protein = 0;
+    for (const o of list) protein += orderMacros(o, menuById).protein;
+    return {
+      meals: counts.reduce((n, c) => n + c.qty, 0),
+      protein: Math.round(protein),
+      customers: new Set(list.map((o) => o.customerId)).size,
+      top: counts[0] || null,
+      runnersUp: counts.slice(1, 3),
+    };
+  }
+
   function weekSummary(orders, menuById, settings) {
     let revenue = 0;
     let meals = 0;
@@ -374,6 +475,13 @@
   ];
   const ALLERGEN_LABELS = Object.fromEntries(ALLERGENS);
 
+  // "How did you hear about us?" answers at checkout. Same list as public.place_order.
+  const HEARD_FROM = [
+    ["instagram", "Instagram"], ["tiktok", "TikTok"], ["facebook", "Facebook"], ["friend", "A friend or family member"],
+    ["coworker", "A coworker"], ["card", "A business card or QR code"], ["flyer", "A flyer"], ["other", "Somewhere else"],
+  ];
+  const HEARD_FROM_LABELS = Object.fromEntries(HEARD_FROM);
+
   /** Meals already ordered for a week (pending + confirmed), as Map(mealId → qty). Same rule as the database. */
   function soldForWeek(orders, weekOf) {
     const sold = new Map();
@@ -402,6 +510,8 @@
   return {
     ALLERGENS,
     ALLERGEN_LABELS,
+    HEARD_FROM,
+    HEARD_FROM_LABELS,
     soldForWeek,
     planNextWeek,
     MACRO_KEYS,
@@ -416,6 +526,9 @@
     formatDate,
     orderWindow,
     indexById,
+    zipOf,
+    insights,
+    weekRecap,
     orderTotals,
     orderMacros,
     sumMacros,
