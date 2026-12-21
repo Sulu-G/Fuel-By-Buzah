@@ -1,0 +1,11 @@
+{
+  "cleanUrls": false,
+  "trailingSlash": false,
+  "redirects": [
+    { "source": "/", "destination": "/order.html?shop=fuel-by-buzah", "permanent": false },
+    { "source": "/manager/", "destination": "/manager", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/manager", "destination": "/index.html" }
+  ]
+}

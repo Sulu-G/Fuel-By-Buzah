@@ -23,6 +23,8 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  // Leave the host's redirects and rewrites (/ → order page, /manager → manager) to the browser.
+  if (url.pathname === "/" || url.pathname.startsWith("/manager")) return;
   e.respondWith(
     fetch(req)
       .then((res) => {
