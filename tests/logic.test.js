@@ -250,3 +250,36 @@ test("insights: counts confirmed orders since a date, repeat customers, ZIPs and
   assert.equal(w.meals, 3);
   assert.equal(w.top.name, "Bagel");
 });
+
+// ---------- Delivery rules: free delivery on N+ meals, add-ons don't count ----------
+const addOnMenu = L.indexById([...menu, { id: "cup", name: "Protein Parfait Cup", price: 5, macros: { cal: 250, protein: 20, carbs: 25, fat: 6 } }]);
+const dRules = { ...settings, qtyTierMinPrice: 8, freeDeliveryMeals: 6, minMeals: 3, pickupOnline: false };
+
+test("deliveryRules: defaults keep pickup on and no minimum", () => {
+  assert.deepEqual(L.deliveryRules({}), { pickupOnline: true, minMeals: 0, freeDeliveryMeals: 0 });
+  assert.deepEqual(L.deliveryRules(dRules), { pickupOnline: false, minMeals: 3, freeDeliveryMeals: 6 });
+});
+
+test("orderTotals: free delivery at 6 full meals; add-ons don't count", () => {
+  const five = L.orderTotals({ items: [{ mealId: "m1", qty: 5 }, { mealId: "cup", qty: 3 }], fulfillment: "delivery" }, addOnMenu, dRules);
+  assert.equal(five.fullMeals, 5);
+  assert.equal(five.mealCount, 8);
+  assert.equal(five.freeDelivery, false);
+  assert.equal(five.deliveryFee, 5);
+  const six = L.orderTotals({ items: [{ mealId: "m1", qty: 5 }, { mealId: "m2", qty: 1 }], fulfillment: "delivery" }, addOnMenu, dRules);
+  assert.equal(six.fullMeals, 6);
+  assert.equal(six.freeDelivery, true);
+  assert.equal(six.deliveryFee, 0);
+  assert.equal(six.total, six.subtotal);
+});
+
+test("orderTotals: freeDeliveryMeals 0 means delivery is always charged", () => {
+  const t = L.orderTotals({ items: [{ mealId: "m1", qty: 10 }], fulfillment: "delivery" }, addOnMenu, { ...dRules, freeDeliveryMeals: 0 });
+  assert.equal(t.deliveryFee, 5);
+});
+
+test("isAddOn uses the add-on price", () => {
+  assert.equal(L.isAddOn(5, dRules), true);
+  assert.equal(L.isAddOn(8, dRules), false);
+  assert.equal(L.isAddOn(5, {}), false);
+});
