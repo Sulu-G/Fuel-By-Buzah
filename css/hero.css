@@ -5,3 +5,60 @@
   .hero h1 { font-size: clamp(2rem, 3.2vw, 2.7rem); line-height: 1.1; margin-bottom: 6px; }
   .hero-brand p { font-size: 1.08rem; }
 }
+
+/* Headline on the left, "How it works" card on the right (stacked on smaller screens). */
+.hero-top { display: grid; gap: 14px; margin-bottom: 14px; }
+.hero-top .hero-brand { margin-bottom: 0; }
+@media (min-width: 960px) {
+  .hero-top { grid-template-columns: minmax(0, 1fr) 350px; gap: 28px; align-items: center; }
+}
+.how-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px;
+}
+.how-title { font-size: 1rem; margin: 0 0 10px; letter-spacing: -0.01em; }
+.how-steps { list-style: none; margin: 0 0 12px; padding: 0; counter-reset: how; display: grid; gap: 8px; }
+.how-steps li { counter-increment: how; display: grid; grid-template-columns: 26px 1fr; column-gap: 10px; align-items: center; }
+.how-steps li::before {
+  content: counter(how); grid-row: span 2; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; font-weight: 800; font-size: 0.9rem;
+  background: var(--accent); color: var(--accent-ink);
+}
+.how-steps b { font-size: 0.95rem; line-height: 1.3; }
+.how-steps span { color: var(--muted); font-size: 0.84rem; line-height: 1.3; }
+.how-when .banner { margin: 0; }
+.how-fees { margin: 8px 0 0; font-size: 0.84rem; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
+.how-start { display: block; width: 100%; text-align: center; margin-top: 10px; }
+.how-when .countdown { margin-top: 6px; }
+#menu-grid { scroll-margin-top: 80px; }
+
+/* Phones and tablets: keep the menu close to the top. The steps and button only show beside
+   the headline on wide screens; smaller screens get the dates, countdown and fees. */
+@media (max-width: 959px) {
+  .how-card { padding: 0; border: 0; background: none; }
+  .how-title, .how-steps, .how-start { display: none; }
+  .how-fees { justify-content: center; }
+}
+
+/* Top bar: Questions + Track order. */
+.topbar-links { display: flex; gap: 8px; align-items: center; }
+@media (max-width: 400px) { .topbar-links .btn { padding-left: 10px; padding-right: 10px; } }
+
+/* Placeholder cards while the menu loads (order.js replaces them). */
+.menu-skeleton .sk-hero { height: 150px; margin: 20px 0 18px; }
+.menu-skeleton .sk-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.sk-card { border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--surface); }
+.sk-card .sk-photo { aspect-ratio: 4 / 3; }
+.sk-card .sk-body { padding: 14px; display: grid; gap: 10px; }
+.sk-line { height: 12px; border-radius: 6px; }
+.sk-line.title { height: 18px; width: 70%; }
+.sk-line.short { width: 45%; }
+.sk-line.btn-row { height: 36px; width: 40%; justify-self: end; border-radius: 10px; }
+.sk-block, .sk-photo, .sk-line {
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--border) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%; animation: fbz-shimmer 1.4s ease-in-out infinite; border-radius: 12px;
+}
+.sk-photo { border-radius: 0; }
+@keyframes fbz-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .sk-block, .sk-photo, .sk-line { animation: none; } }
+@media (max-width: 900px) { .menu-skeleton .shop-layout > .sk-block { display: none; } }
+@media (max-width: 959px) { .how-fees span::before { content: "· "; } }
