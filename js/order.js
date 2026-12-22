@@ -32,7 +32,8 @@
 
   const state = {
     shop: null,
-    cart: {}, // mealId -> qty
+    cart: {}, // cart key ("mealId", or "mealId::choice" for meals with choices) -> qty
+    pick: {}, // mealId -> choice id shown on its card
     fulfillment: "delivery",
     payment: "",
     goals: {},
@@ -73,14 +74,34 @@
 
   const menuById = () => L.indexById(state.shop.menu);
   const safePhoto = (url) => (/^(https:\/\/|data:image\/(jpeg|webp|png);base64,)/.test(String(url || "")) ? url : "");
-  /** Most a customer can add of a meal: 50, or what's left this week. */
+  // Cart keys: "mealId", or "mealId::choice" for meals with choices (e.g. "bagel::turkey").
+  const cartKey = (mealId, choice) => (choice ? `${mealId}::${choice}` : mealId);
+  function splitKey(k) {
+    const i = String(k).indexOf("::");
+    return i < 0 ? { mealId: k, choice: null } : { mealId: k.slice(0, i), choice: k.slice(i + 2) };
+  }
+  const mealOf = (k) => state.shop.menu.find((x) => x.id === splitKey(k).mealId);
+  const inCart = (mealId) => Object.entries(state.cart).some(([k, q]) => q > 0 && splitKey(k).mealId === mealId);
+  const cartToItems = (cart) => Object.entries(cart).filter(([, q]) => q > 0).map(([k, qty]) => {
+    const { mealId, choice } = splitKey(k);
+    return choice ? { mealId, qty, choice } : { mealId, qty };
+  });
+  /** The cart key a meal card's stepper controls: the meal, or the meal + the choice picked on its card. */
+  function selKey(m) {
+    const c = L.itemChoice(m, state.pick[m.id]);
+    return cartKey(m.id, c ? c.id : null);
+  }
+
+  /** Most a customer can add for one cart key: 50, or what's left this week (shared by all choices of a meal). */
   function maxFor(id) {
-    const m = state.shop.menu.find((x) => x.id === id);
-    const left = m && m.remaining != null ? Math.max(0, Number(m.remaining)) : MAX_QTY;
-    return Math.min(MAX_QTY, left);
+    const { mealId } = splitKey(id);
+    const m = state.shop.menu.find((x) => x.id === mealId);
+    if (!m || m.remaining == null) return MAX_QTY;
+    const others = Object.entries(state.cart).reduce((n, [k, q]) => n + (k !== id && splitKey(k).mealId === mealId ? q : 0), 0);
+    return Math.min(MAX_QTY, Math.max(0, Number(m.remaining) - others));
   }
   const shopLink = (extra = "") => `order.html?${isDemo ? "demo" : `shop=${encodeURIComponent(slug)}`}${extra}`;
-  const cartItems = () => Object.entries(state.cart).filter(([, q]) => q > 0).map(([mealId, qty]) => ({ mealId, qty }));
+  const cartItems = () => cartToItems(state.cart);
   const windowInfo = () => L.orderWindow(state.shop.today, state.shop.settings);
 
   function paymentOptions() {
@@ -234,7 +255,7 @@
     const canReorder = re && re.meals > 0 && !cartItems().length;
     let reorderLine = "";
     if (canReorder) {
-      const t = L.orderTotals({ items: Object.entries(re.cart).map(([mealId, qty]) => ({ mealId, qty })), fulfillment: last.fulfillment || state.fulfillment, lateFee: windowInfo().lateFee }, menuById(), state.shop.settings);
+      const t = L.orderTotals({ items: cartToItems(re.cart), fulfillment: last.fulfillment || state.fulfillment, lateFee: windowInfo().lateFee }, menuById(), state.shop.settings);
       reorderLine = `<button class="btn btn-sm" type="button" data-reorder>Same as last time · ${re.meals} meal${re.meals === 1 ? "" : "s"} · ${money(t.total)}</button>`;
     }
     return `<section class="card welcome" id="welcome">
@@ -393,19 +414,45 @@
     const hidden = allergens.some((k) => state.avoid.has(k));
     const left = m.remaining == null ? null : Math.max(0, Number(m.remaining));
     const stock = left === 0 ? `<span class="stock out">Sold out this week</span>` : left != null && left <= 5 ? `<span class="stock low">Only ${left} left</span>` : "";
+    const choice = L.itemChoice(m, state.pick[m.id]);
     return `
-      <article class="card menu-card${photo ? " has-photo" : ""}${state.cart[m.id] ? " in-cart" : ""}${left === 0 ? " is-sold-out" : ""}" id="meal-${esc(m.id)}" data-meal="${esc(m.id)}" ${hidden ? "hidden" : ""}>
+      <article class="card menu-card${photo ? " has-photo" : ""}${inCart(m.id) ? " in-cart" : ""}${left === 0 ? " is-sold-out" : ""}" id="meal-${esc(m.id)}" data-meal="${esc(m.id)}" ${hidden ? "hidden" : ""}>
         ${photo ? `<img class="menu-photo" src="${esc(photo)}" alt="${esc(m.name)}" loading="lazy" />` : ""}
         ${popularRank(m.id) === 0 ? `<span class="pop-badge">Most ordered</span>` : popularRank(m.id) === 1 ? `<span class="pop-badge">Popular</span>` : ""}
-        <div class="top"><h3>${esc(m.name)}</h3><span class="price">${money(m.price)}</span></div>
+        <div class="top"><h3>${esc(m.name)}</h3><span class="price">${money(L.itemPrice(m, choice))}</span></div>
         ${tierNote(m)}
         ${m.description ? `<p class="menu-desc">${esc(m.description)}</p>` : ""}
-        ${macroChips(m.macros || {})}
+        ${macroChips(choice ? L.itemMacros(m, choice) : m.macros || {})}
         ${allergens.length ? `<div class="contains"><span>Contains:</span> ${allergens.map((k) => `<span class="allergen-chip">${esc(L.ALLERGEN_LABELS[k])}</span>`).join("")}</div>` : ""}
         ${(m.ingredients || []).length ? `<details class="whats-in"><summary>What's in it</summary><p>${esc(m.ingredients.join(", "))}</p></details>` : ""}
         ${stock}
-        <div class="stepper" data-stepper="${esc(m.id)}">${stepperHtml(m.id)}</div>
+        ${choicesHtml(m, choice)}
+        <div class="stepper" data-stepper="${esc(selKey(m))}">${stepperHtml(selKey(m))}</div>
       </article>`;
+  }
+
+  /** "Bacon: [Beef] [Turkey] [None]" on a meal card, plus what's already in the order. */
+  function choicesHtml(m, cur) {
+    const list = L.mealChoices(m);
+    if (!list.length) return "";
+    const counts = list.map((c) => [c, state.cart[cartKey(m.id, c.id)] || 0]).filter(([, q]) => q > 0);
+    return `<div class="choice-row" role="group" aria-label="${esc(L.optionLabel(m))}">
+        <span class="small muted">${esc(L.optionLabel(m))}:</span>
+        ${list.map((c) => `<button type="button" class="chip-toggle" data-choose="${esc(m.id)}" data-choice="${esc(c.id)}" aria-pressed="${c.id === cur.id}">${esc(c.label)}</button>`).join("")}
+      </div>
+      ${counts.length ? `<div class="small muted choice-counts">In your order: ${counts.map(([c, q]) => `${q} ${esc(c.label)}`).join(", ")}</div>` : ""}`;
+  }
+
+  /** Redraw one meal card (after picking a choice or changing a meal that has choices). */
+  function redrawCard(mealId, focusSel) {
+    const m = state.shop.menu.find((x) => x.id === mealId);
+    const card = document.querySelector(`[data-meal="${CSS.escape(mealId)}"]`);
+    if (!m || !card) return;
+    card.outerHTML = menuCardHtml(m);
+    if (focusSel) {
+      const fresh = document.querySelector(`[data-meal="${CSS.escape(mealId)}"] ${focusSel}`);
+      if (fresh) fresh.focus();
+    }
   }
 
   function allergenFilterHtml() {
@@ -435,7 +482,8 @@
   /** Quantity control: tap +/−, type a number, or pick one from the ▾ menu. */
   function stepperHtml(id) {
     const q = state.cart[id] || 0;
-    const name = (state.shop.menu.find((m) => m.id === id) || {}).name || "meal";
+    const meal = mealOf(id);
+    const name = meal ? L.itemName(meal, L.itemChoice(meal, splitKey(id).choice)) : "meal";
     const max = maxFor(id);
     if (!q && max === 0) return `<button type="button" class="add add-label sold-out" disabled>Sold out</button>`;
     const menuBtn = `<button type="button" class="qty-menu-btn" data-qtymenu="${esc(id)}" aria-haspopup="listbox" aria-label="Choose how many ${esc(name)}">▾</button>`;
@@ -495,7 +543,8 @@
     }
     state.cart[id] = q;
     const card = input.closest(".menu-card");
-    if (card) card.classList.toggle("in-cart", q > 0);
+    if (card) card.classList.toggle("in-cart", inCart(splitKey(id).mealId));
+    if (commit && splitKey(id).choice) redrawCard(splitKey(id).mealId, ".qty-input");
     updateSummary();
   }
 
@@ -568,11 +617,15 @@
     const max = maxFor(id);
     if (q > max) toast(max ? `Only ${max} left this week.` : "Sold out for this week.");
     state.cart[id] = Math.max(0, Math.min(max, q));
+    if (splitKey(id).choice) {
+      redrawCard(splitKey(id).mealId, keepFocus ? ".qty-input, [data-add]" : "");
+      return updateSummary();
+    }
     const card = document.querySelector(`[data-meal="${CSS.escape(id)}"]`);
     if (card) {
       const box = card.querySelector("[data-stepper]");
       box.innerHTML = stepperHtml(id);
-      card.classList.toggle("in-cart", state.cart[id] > 0);
+      card.classList.toggle("in-cart", inCart(id));
       if (keepFocus) {
         const target = box.querySelector(".qty-input") || box.querySelector("[data-add]");
         if (target) target.focus();
@@ -942,6 +995,11 @@
       return setQty(id, Number(pick.dataset.pick), true);
     }
     if (!e.target.closest("#qty-pop")) closeQtyMenu();
+    const chooser = e.target.closest("[data-choose]");
+    if (chooser) {
+      state.pick[chooser.dataset.choose] = chooser.dataset.choice;
+      return redrawCard(chooser.dataset.choose, `[data-choice="${CSS.escape(chooser.dataset.choice)}"]`);
+    }
     const t = e.target.closest("[data-add],[data-inc],[data-dec],[data-copy],[data-restart],[data-reorder],[data-forget],[data-ics],[data-install],[data-avoid],[data-plan-action]");
     if (!t) return;
     if (t.hasAttribute("data-reorder")) return applyReorder();
@@ -1041,7 +1099,7 @@
           const w = L.orderWindow(L.toISODate(new Date()), d.settings).weekOf;
           const sold = L.soldForWeek(d.orders.map((o) => ({ ...o, weekOf: w })), w);
           return d.menu.filter((m) => m.active !== false).map((m) => ({
-            id: m.id, name: m.name, price: m.price, macros: m.macros, description: m.description, allergens: m.allergens, photo: m.photo,
+            id: m.id, name: m.name, price: m.price, macros: m.macros, description: m.description, allergens: m.allergens, photo: m.photo, options: m.options || [],
             ingredients: [...new Set(m.ingredients.map((i) => i.item.toLowerCase()))].sort(),
             remaining: m.weeklyLimit ? Math.max(0, m.weeklyLimit - (sold.get(m.id) || 0)) : null,
           }));
