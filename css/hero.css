@@ -31,6 +31,12 @@
 .how-when .countdown { margin-top: 6px; }
 #menu-grid { scroll-margin-top: 80px; }
 
+/* Meal choices on a card: "Bacon: [Beef] [Turkey] [None]". */
+.choice-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 0; }
+.choice-row .chip-toggle { padding: 5px 10px; font-size: 0.84rem; }
+.choice-row .chip-toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); text-decoration: none; }
+.choice-counts { margin-top: -2px; }
+
 /* "Add 2 more meals for free delivery" under the order total. */
 .order-nudge { margin: 10px 0; padding: 8px 12px; border-radius: 10px; font-size: 0.88rem; background: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent-line); }
 .order-nudge.need { background: none; color: var(--gold, #D6B23C); border-color: var(--gold, #D6B23C); }

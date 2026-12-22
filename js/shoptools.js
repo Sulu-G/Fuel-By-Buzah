@@ -138,7 +138,15 @@
     for (const it of (last && last.items) || []) {
       const qty = Math.max(0, Math.min(50, Math.floor(Number(it.qty) || 0)));
       if (!qty) continue;
-      if (byId.has(it.mealId)) { cart[it.mealId] = (cart[it.mealId] || 0) + qty; meals += qty; }
+      const meal = byId.get(it.mealId);
+      if (meal) {
+        // Meals with choices (e.g. bacon) are keyed "mealId::choice"; a choice that's gone falls back to the default.
+        const g = Array.isArray(meal.options) && meal.options[0] && Array.isArray(meal.options[0].choices) ? meal.options[0].choices : [];
+        const choice = g.length ? (g.some((c) => c.id === it.choice) ? it.choice : g[0].id) : null;
+        const key = choice ? `${it.mealId}::${choice}` : it.mealId;
+        cart[key] = (cart[key] || 0) + qty;
+        meals += qty;
+      }
       else missing.push(it.name || "a meal");
     }
     return { cart, missing, meals };

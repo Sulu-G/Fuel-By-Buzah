@@ -164,15 +164,64 @@
     return low < Number(price) ? low : null;
   }
 
+  // ---------- Meal choices (e.g. Bacon: beef / turkey / none) ----------
+  // meal.options = [{ id, label, choices: [{ id, label, price?, macros?, swap? }] }] — only the first group is used.
+  // The first choice is the default and matches the meal's own price, macros and ingredients. Others list changes:
+  // price (+/- $), macros (+/- per macro), swap { item, to } (swap an ingredient, or to "" to leave it out).
+  // Same rules as fuel_private.price_order in the database.
+
+  function mealChoices(meal) {
+    const g = meal && Array.isArray(meal.options) ? meal.options[0] : null;
+    return g && Array.isArray(g.choices) ? g.choices.filter((c) => c && c.id) : [];
+  }
+
+  function optionLabel(meal) {
+    const g = meal && Array.isArray(meal.options) ? meal.options[0] : null;
+    return (g && g.label) || "Option";
+  }
+
+  /** The choice an order item uses: its own if it still exists, else the default. null for meals without choices. */
+  function itemChoice(meal, choiceId) {
+    const list = mealChoices(meal);
+    if (!list.length) return null;
+    return list.find((c) => c.id === choiceId) || list[0];
+  }
+
+  function itemPrice(meal, choice) {
+    return round2((Number(meal.price) || 0) + (Number(choice && choice.price) || 0));
+  }
+
+  function itemMacros(meal, choice) {
+    const out = {};
+    for (const k of MACRO_KEYS) out[k] = Math.max(0, (Number(meal.macros && meal.macros[k]) || 0) + (Number(choice && choice.macros && choice.macros[k]) || 0));
+    return out;
+  }
+
+  function itemIngredients(meal, choice) {
+    const swap = choice && choice.swap;
+    return (meal.ingredients || []).flatMap((ing) => {
+      if (!swap || String(ing.item).toLowerCase() !== String(swap.item || "").toLowerCase()) return [ing];
+      return swap.to ? [{ ...ing, item: swap.to }] : [];
+    });
+  }
+
+  const itemName = (meal, choice) => (choice ? `${meal.name} (${choice.label})` : meal.name);
+
   function orderTotals(order, menuById, settings) {
+    // Quantity deals count every choice of a meal together (2 beef + 1 turkey bagels = 3 bagels).
+    const mealQty = new Map();
+    for (const it of order.items) mealQty.set(it.mealId, (mealQty.get(it.mealId) || 0) + (Number(it.qty) || 0));
     const lines = order.items
       .map((it) => {
         const meal = menuById.get(it.mealId);
         if (!meal) return null;
-        const unitPrice = tierUnitPrice(meal.price, it.qty, settings);
+        const choice = itemChoice(meal, it.choice);
+        const price = itemPrice(meal, choice);
+        const addOn = isAddOn(meal.price, settings);
+        const unitPrice = addOn ? price : round2(Math.max(tierUnitPrice(meal.price, mealQty.get(it.mealId), settings) + (price - meal.price), 0));
         return {
-          mealId: meal.id, name: meal.name, qty: it.qty, basePrice: meal.price, unitPrice, addOn: isAddOn(meal.price, settings),
-          lineTotal: round2(unitPrice * it.qty), lineSavings: round2((meal.price - unitPrice) * it.qty),
+          mealId: meal.id, choice: choice ? choice.id : null, name: itemName(meal, choice), qty: it.qty, basePrice: price, unitPrice, addOn,
+          lineTotal: round2(unitPrice * it.qty), lineSavings: round2((price - unitPrice) * it.qty),
         };
       })
       .filter(Boolean);
@@ -204,7 +253,8 @@
     for (const it of order.items) {
       const meal = menuById.get(it.mealId);
       if (!meal) continue;
-      for (const k of MACRO_KEYS) totals[k] += (meal.macros[k] || 0) * it.qty;
+      const m = itemMacros(meal, itemChoice(meal, it.choice));
+      for (const k of MACRO_KEYS) totals[k] += m[k] * it.qty;
     }
     return totals;
   }
@@ -281,7 +331,7 @@
       for (const it of order.items) {
         const meal = menuById.get(it.mealId);
         if (!meal) continue;
-        for (const ing of meal.ingredients || []) {
+        for (const ing of itemIngredients(meal, itemChoice(meal, it.choice))) {
           const key = `${ing.item.toLowerCase()}|${ing.unit}`;
           const row = map.get(key) || { item: ing.item.toLowerCase(), unit: ing.unit, qty: 0, usedIn: new Set() };
           row.qty = round2(row.qty + ing.qty * it.qty);
@@ -300,12 +350,16 @@
     const counts = new Map();
     for (const order of orders) {
       for (const it of order.items) {
-        if (!menuById.has(it.mealId)) continue;
-        counts.set(it.mealId, (counts.get(it.mealId) || 0) + it.qty);
+        const meal = menuById.get(it.mealId);
+        if (!meal) continue;
+        const choice = itemChoice(meal, it.choice);
+        const key = `${it.mealId}|${choice ? choice.id : ""}`;
+        const row = counts.get(key) || { mealId: it.mealId, choice: choice ? choice.id : null, name: itemName(meal, choice), qty: 0 };
+        row.qty += it.qty;
+        counts.set(key, row);
       }
     }
-    return [...counts.entries()]
-      .map(([mealId, qty]) => ({ mealId, name: menuById.get(mealId).name, qty }))
+    return [...counts.values()]
       .sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name));
   }
 
@@ -562,6 +616,13 @@
     lowestTierPrice,
     isAddOn,
     deliveryRules,
+    mealChoices,
+    optionLabel,
+    itemChoice,
+    itemPrice,
+    itemMacros,
+    itemIngredients,
+    itemName,
     formatIngredient,
     shoppingList,
     prepCounts,

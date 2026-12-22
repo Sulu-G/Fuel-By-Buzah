@@ -39,6 +39,7 @@
       allergens: m.allergens || [],
       photo_url: m.photo || "",
       weekly_limit: m.weeklyLimit > 0 ? Math.round(m.weeklyLimit) : null,
+      options: Array.isArray(m.options) ? m.options : [],
     }),
     customers: (c) => ({
       id: c.id,
@@ -93,6 +94,7 @@
       allergens: r.allergens || [],
       photo: r.photo_url || "",
       weeklyLimit: r.weekly_limit == null ? null : Number(r.weekly_limit),
+      options: Array.isArray(r.options) ? r.options : [],
     }),
     customers: (r) => ({
       id: r.id,

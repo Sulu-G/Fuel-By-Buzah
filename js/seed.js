@@ -62,6 +62,10 @@
         photo: "",
         weeklyLimit: null,
         name: "Turkey Taco Bowl",
+        options: [{ id: "rice", label: "Base", choices: [
+          { id: "rice", label: "Rice" },
+          { id: "lettuce", label: "Lettuce", macros: { cal: -190, protein: -4, carbs: -42 }, swap: { item: "jasmine rice", to: "romaine lettuce" } },
+        ] }],
         price: 12.5,
         macros: { cal: 610, protein: 44, carbs: 62, fat: 19 },
         ingredients: ["0.35 lb ground turkey", "1 cup jasmine rice", "0.5 cup black beans", "0.25 cup salsa", "0.5 ea avocado"].map(ing),
