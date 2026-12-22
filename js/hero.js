@@ -53,7 +53,7 @@
       '<ol class="how-steps">' +
       "<li><b>Pick your meals</b><span>Macros and allergens on every one</span></li>" +
       "<li><b>Order by Thursday night</b><span>We text you to confirm</span></li>" +
-      "<li><b>Cooked fresh, ready Sunday</b><span>" + (faqData().pickup === "0" ? "Delivered to your door" : "Delivered or picked up") + "</span></li>" +
+      "<li><b>Cooked fresh, ready Sunday</b><span>" + (faqData().window ? "Delivered " + faqData().window : faqData().pickup === "0" ? "Delivered to your door" : "Delivered or picked up") + "</span></li>" +
       "</ol>" +
       '<div class="how-when"></div>' +
       '<p class="how-fees"></p>' +
