@@ -105,6 +105,9 @@
     return names.length ? ` Add-ons (${names.join(", ")}) don't count.` : "";
   }
 
+  /** Sunday delivery window from settings, e.g. "12–8 PM" ("" if not set). */
+  const deliveryWindow = (s) => String((s && s.deliveryWindow) || "").trim();
+
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
   function quote() {
@@ -142,8 +145,9 @@
     const payText = pays.length > 1 ? `${pays.slice(0, -1).join(", ")} or ${pays[pays.length - 1]}` : pays[0] || "the payment options at checkout";
     const tiers = L.qtyTiers(s);
     const items = [
-      ["When do I get my meals?", `Order by Thursday at 11:59 PM. Meals are cooked fresh and ${L.deliveryRules(s).pickupOnline ? "delivered (or ready for pickup)" : "delivered"} on Sunday.${s.lateOrders === "fee" ? ` Friday orders are accepted with a ${money(s.lateFee)} late fee.` : " Orders placed after Thursday go to the following week."}`],
+      ["When do I get my meals?", `Order by Thursday at 11:59 PM. Meals are cooked fresh and ${L.deliveryRules(s).pickupOnline ? "delivered (or ready for pickup)" : "delivered"} on Sunday${deliveryWindow(s) ? `, ${deliveryWindow(s)}` : ""}.${s.lateOrders === "fee" ? ` Friday orders are accepted with a ${money(s.lateFee)} late fee.` : " Orders placed after Thursday go to the following week."}`],
       ["Where do you deliver?", `Richmond and Greater Houston. ${deliveryText(s)}${L.deliveryRules(s).pickupOnline && Number(s.pickupDiscountPct) > 0 ? `, or pick up and save ${s.pickupDiscountPct}%` : ""}. Enter your address at checkout and we'll confirm.`],
+      ["What if I'm not home?", "We text you when we're about 15 minutes away. If you won't be home, set out a cooler with ice packs and say so in the order notes, and we'll leave your meals in it. Otherwise we'll come back later that day. Meals shouldn't sit out of the fridge for more than 2 hours."],
       ...(L.deliveryRules(s).minMeals ? [["Is there a minimum order?", `Yes, ${plural(L.deliveryRules(s).minMeals, "meal")} per order.${addOnNote(s)}`]] : []),
       ["How long do the meals last?", "Keep them in the fridge and eat within 3–4 days. Freeze any you won't get to by then."],
       ["How do I reheat them?", "Take out the sauce cups, crack the lid, and microwave for 2–3 minutes until hot all the way through. Stir halfway for rice bowls. Parfaits are eaten cold."],
@@ -154,7 +158,7 @@
     ];
     const rules = L.deliveryRules(s);
     return `<h2 class="section-title" id="faq">Questions</h2>
-      <section class="card faq" data-delivery="${esc(deliveryText(s))}" data-min="${rules.minMeals}" data-pickup="${rules.pickupOnline ? 1 : 0}">${items.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>`;
+      <section class="card faq" data-delivery="${esc(deliveryText(s))}" data-min="${rules.minMeals}" data-pickup="${rules.pickupOnline ? 1 : 0}" data-window="${esc(deliveryWindow(s))}">${items.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>`;
   }
 
   /** "3+ $14 each · 5+ $13 each" under a meal's price, when quantity pricing applies to it. */
@@ -333,7 +337,7 @@
               <div class="field" id="address-field" ${state.fulfillment === "pickup" ? "hidden" : ""}>
                 <label for="c-address">Delivery address</label>
                 <input type="text" id="c-address" name="address" autocomplete="street-address" value="${esc(c.address || "")}" placeholder="Street, apt, city" />
-                <span class="small muted">Delivered Sunday in Richmond and Greater Houston. ${esc(deliveryText(s))}.</span>
+                <span class="small muted">Delivered Sunday${deliveryWindow(s) ? ` ${esc(deliveryWindow(s))}` : ""} in Richmond and Greater Houston. We text you 15 minutes before we arrive. ${esc(deliveryText(s))}.</span>
               </div>
               <div class="field">
                 <span class="label-text">How will you pay?</span>
@@ -341,7 +345,7 @@
               </div>
               <div class="field">
                 <label for="c-notes">Notes (optional)</label>
-                <input type="text" id="c-notes" name="notes" maxlength="500" placeholder="Allergies, gate code, swaps…" />
+                <input type="text" id="c-notes" name="notes" maxlength="500" placeholder="Allergies, gate code, cooler at the door…" />
               </div>
               ${isReturning() ? "" : `<div class="field">
                 <label for="c-heard">How did you hear about us? (optional)</label>
