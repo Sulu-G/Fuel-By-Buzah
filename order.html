@@ -4,8 +4,23 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#121214" />
-  <title>Order your meal prep</title>
-  <meta name="description" content="Order this week's fitness-friendly meal prep: pick your meals, see your macros, choose delivery or pickup." />
+  <title>Fuel by BuZah | High-Protein Meal Prep in Richmond, TX</title>
+  <meta name="description" content="Fresh high-protein meal prep with macros on every meal, from an ISSA-certified nutritionist. Order by Thursday, delivered Sunday in Richmond and Greater Houston. Free delivery on 6+ meals." />
+  <!-- Link previews (texts, WhatsApp, Instagram DMs, Facebook, X). Preview image: img/og-image.jpg (1200x630). -->
+  <link rel="canonical" href="https://fuel-by-buzah.vercel.app/order.html?shop=fuel-by-buzah" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Fuel by BuZah" />
+  <meta property="og:title" content="Fuel by BuZah | High-Protein Meal Prep in Richmond, TX" />
+  <meta property="og:description" content="Fresh high-protein meal prep with macros on every meal, from an ISSA-certified nutritionist. Order by Thursday, delivered Sunday in Richmond and Greater Houston. Free delivery on 6+ meals." />
+  <meta property="og:url" content="https://fuel-by-buzah.vercel.app/order.html?shop=fuel-by-buzah" />
+  <meta property="og:image" content="https://fuel-by-buzah.vercel.app/img/og-image.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Fuel by BuZah lion logo next to four meal prep bowls" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Fuel by BuZah | High-Protein Meal Prep in Richmond, TX" />
+  <meta name="twitter:description" content="Fresh high-protein meal prep with macros on every meal, from an ISSA-certified nutritionist. Order by Thursday, delivered Sunday in Richmond and Greater Houston. Free delivery on 6+ meals." />
+  <meta name="twitter:image" content="https://fuel-by-buzah.vercel.app/img/og-image.jpg" />
   <link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png" />
   <link rel="apple-touch-icon" href="img/icon-180.png" />
@@ -16,6 +31,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="css/order.css" />
+  <link rel="stylesheet" href="css/marquee.css" />
+  <link rel="stylesheet" href="css/hero.css" />
 </head>
 <body class="shop">
   <header class="topbar">
@@ -23,15 +40,20 @@
       <div class="brand">
         <span class="brand-mark"><img src="img/icon-180.png" alt="" width="40" height="40" /></span>
         <div>
-          <div class="brand-name" id="shop-name">Meal Prep</div>
-          <div class="brand-sub" id="shop-tagline">Order online</div>
+          <div class="brand-name" id="shop-name">Fuel by BuZah</div>
+          <div class="brand-sub" id="shop-tagline">Fitness-friendly meal prep, delivered Sunday</div>
         </div>
       </div>
       <a class="btn btn-ghost btn-sm" id="track-link" href="#" hidden>Track order</a>
     </div>
   </header>
 
-  <main id="shop" class="container" aria-live="polite"><div class="empty">Loading the menu…</div></main>
+  <main id="shop" class="container" aria-live="polite" aria-busy="true">
+    <div class="menu-skeleton" role="status" aria-label="Loading the menu">
+      <div class="sk-block sk-hero"></div>
+      <div class="shop-layout"><div class="sk-grid"><div class="sk-card"><div class="sk-photo"></div><div class="sk-body"><div class="sk-line title"></div><div class="sk-line"></div><div class="sk-line short"></div><div class="sk-line btn-row"></div></div></div><div class="sk-card"><div class="sk-photo"></div><div class="sk-body"><div class="sk-line title"></div><div class="sk-line"></div><div class="sk-line short"></div><div class="sk-line btn-row"></div></div></div><div class="sk-card"><div class="sk-photo"></div><div class="sk-body"><div class="sk-line title"></div><div class="sk-line"></div><div class="sk-line short"></div><div class="sk-line btn-row"></div></div></div><div class="sk-card"><div class="sk-photo"></div><div class="sk-body"><div class="sk-line title"></div><div class="sk-line"></div><div class="sk-line short"></div><div class="sk-line btn-row"></div></div></div></div><div class="sk-block" style="height:220px"></div></div>
+    </div>
+  </main>
 
   <div class="cart-bar" id="cart-bar" hidden>
     <div><strong id="cart-count">0 meals</strong> · <span id="cart-total">$0.00</span></div>
@@ -46,5 +68,7 @@
   <script src="js/seed.js"></script>
   <script src="js/shoptools.js"></script>
   <script src="js/order.js"></script>
+  <script src="js/marquee.js"></script>
+  <script src="js/hero.js"></script>
 </body>
 </html>

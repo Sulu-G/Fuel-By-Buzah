@@ -1337,8 +1337,9 @@
       const editing = ui.editMealId ? db.menu.find((m) => m.id === ui.editMealId) : null;
       const m = ui.mealDraft || (editing
         ? { name: editing.name, price: editing.price, macros: editing.macros, ingText: editing.ingredients.map(L.formatIngredient).join("\n"),
-            description: editing.description || "", allergens: editing.allergens || [], weeklyLimit: editing.weeklyLimit || "" }
-        : { name: "", price: "", macros: { cal: "", protein: "", carbs: "", fat: "" }, ingText: "", description: "", allergens: [], weeklyLimit: "" });
+            description: editing.description || "", allergens: editing.allergens || [], weeklyLimit: editing.weeklyLimit || "", choiceForm: L.choicesToForm(editing) }
+        : { name: "", price: "", macros: { cal: "", protein: "", carbs: "", fat: "" }, ingText: "", description: "", allergens: [], weeklyLimit: "", choiceForm: L.choicesToForm(null) });
+      const cf = m.choiceForm || L.choicesToForm(null);
       const meals = activeMeals();
       const sold = L.soldForWeek(db.orders, ui.weekOf);
       const photoNow = ui.photoDraft === "remove" ? "" : ui.photoDraft ? ui.photoDraft.dataUrl : safePhoto(editing && editing.photo);
@@ -1381,6 +1382,22 @@
               <textarea id="m-ing" name="ingredients" placeholder="0.4 lb chicken breast&#10;1 cup jasmine rice&#10;2 cloves garlic">${esc(m.ingText)}</textarea>
               <span class="small muted">Format: amount, unit (lb, oz, cup, tbsp, tsp, g, can, clove — optional), item. These roll up into Saturday's shopping list.</span>
             </div>
+            <details class="field choice-editor" ${cf.rows.some((r) => r.name) ? "open" : ""}>
+              <summary class="label-text">Choices <span class="muted">(optional, e.g. Bacon: Beef / Turkey / None)</span></summary>
+              <div class="field" style="margin-top:8px"><label for="m-optlabel">What customers choose</label><input type="text" id="m-optlabel" name="optLabel" maxlength="30" value="${esc(cf.label)}" placeholder="e.g. Bacon, Rice, Protein" /></div>
+              <div class="table-wrap"><table class="choice-table">
+                <thead><tr><th>Choice</th><th>Price $</th><th>Cal</th><th>Protein</th><th>Carbs</th><th>Fat</th><th>Swap ingredient</th><th>With</th></tr></thead>
+                <tbody>${cf.rows.map((r, i) => `<tr>
+                  <td><input type="text" name="ch${i}-name" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? "Default, e.g. Beef bacon" : i === 1 ? "e.g. Turkey bacon" : ""}" aria-label="Choice ${i + 1} name" /></td>
+                  ${i === 0 ? `<td colspan="7" class="small muted">The meal exactly as listed above (its price, macros and ingredients).</td>` : `
+                  ${["price", "cal", "protein", "carbs", "fat"].map((k) => `<td><input type="number" name="ch${i}-${k}" min="0" step="${k === "price" ? "0.25" : "1"}" value="${esc(r[k])}" placeholder="same" aria-label="Choice ${i + 1} ${k}" /></td>`).join("")}
+                  <td><input type="text" name="ch${i}-swapFrom" list="m-ing-items" value="${esc(r.swapFrom)}" placeholder="e.g. crumbled beef bacon" aria-label="Choice ${i + 1} ingredient to swap" /></td>
+                  <td><input type="text" name="ch${i}-swapTo" value="${esc(r.swapTo)}" placeholder="blank = leave out" aria-label="Choice ${i + 1} swap with" /></td>`}
+                </tr>`).join("")}</tbody>
+              </table></div>
+              <datalist id="m-ing-items">${(editing ? editing.ingredients : []).map((i) => `<option value="${esc(i.item)}"></option>`).join("")}</datalist>
+              <span class="small muted">The first choice is the meal as listed. For the others, enter that version's full price and macros (blank = same as the meal). A swap changes Saturday's shopping list; leave "With" blank to leave that ingredient out. Clear the names to remove choices.</span>
+            </details>
             <div class="btn-row">
               <button class="btn" type="submit">${editing ? "Save changes" : "Add to menu"}</button>
               ${editing ? `<button class="btn btn-ghost" type="button" data-action="cancel-meal">Cancel</button>` : ""}
@@ -1395,6 +1412,7 @@
                 <div class="card-head"><h3>${esc(x.name)}</h3><span class="price">${money(x.price)}</span></div>
                 ${x.description ? `<p class="small muted" style="margin:0">${esc(x.description)}</p>` : ""}
                 ${macroChips(x.macros)}
+                ${L.mealChoices(x).length ? `<div class="small"><span class="muted">${esc(L.optionLabel(x))}:</span> ${esc(L.mealChoices(x).map((c) => c.label).join(" / "))}</div>` : ""}
                 ${(x.allergens || []).length ? `<div class="small"><span class="muted">Contains:</span> ${esc(allergenText(x.allergens))}</div>` : ""}
                 <div class="small ${x.weeklyLimit && (sold.get(x.id) || 0) >= x.weeklyLimit ? "warn-text" : "muted"}">${x.weeklyLimit ? `${sold.get(x.id) || 0} of ${x.weeklyLimit} ordered for week of ${shortDate(ui.weekOf)}${(sold.get(x.id) || 0) >= x.weeklyLimit ? " · sold out" : ""}` : `${sold.get(x.id) || 0} ordered for week of ${shortDate(ui.weekOf)}`}</div>
                 <ul>${x.ingredients.map((i) => `<li>${esc(L.formatIngredient(i))}</li>`).join("") || "<li>No ingredients listed</li>"}</ul>
@@ -1406,8 +1424,8 @@
           </div>
           ${removed.length ? `
             <section class="card" style="margin-top:16px">
-              <div class="card-head"><h3>Removed from menu</h3><span class="muted small">Kept so past invoices stay accurate</span></div>
-              <div class="table-wrap"><table>${removed.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${money(x.price)}</td><td class="actions"><button class="btn btn-ghost btn-sm" data-action="restore-meal" data-id="${x.id}">Restore</button></td></tr>`).join("")}</table></div>
+              <div class="card-head"><h3>Off the menu</h3><span class="muted small">Tap "Put on menu" to offer one this week. Kept so past invoices stay accurate.</span></div>
+              <div class="table-wrap"><table>${removed.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${money(x.price)}</td><td class="actions"><button class="btn btn-ghost btn-sm" data-action="restore-meal" data-id="${x.id}">Put on menu</button></td></tr>`).join("")}</table></div>
             </section>` : ""}
         </section>
       </div>`;
@@ -1575,6 +1593,12 @@
               <div class="field"><label for="s-pick">Pickup discount (%)</label><input type="number" id="s-pick" name="pickupDiscountPct" min="0" max="100" step="1" value="${s.pickupDiscountPct}" /></div>
               <div class="field"><label for="s-tax">Sales tax (%)</label><input type="number" id="s-tax" name="taxRatePct" min="0" max="30" step="0.01" value="${s.taxRatePct}" /></div>
             </div>
+            <div class="row">
+              <div class="field"><label for="s-free">Free delivery at (meals)</label><input type="number" id="s-free" name="freeDeliveryMeals" min="0" max="60" step="1" value="${s.freeDeliveryMeals || 0}" /></div>
+              <div class="field"><label for="s-min">Minimum meals per online order</label><input type="number" id="s-min" name="minMeals" min="0" max="60" step="1" value="${s.minMeals || 0}" /></div>
+            </div>
+            <label class="check" style="margin-bottom:12px"><input type="checkbox" name="pickupOnline" ${s.pickupOnline !== false ? "checked" : ""}/> Offer pickup on the order page</label>
+            <span class="small muted" style="display:block;margin:-6px 0 12px">Add-ons (meals under the add-on price below) don't count toward free delivery or the minimum. Use 0 to turn either off. You can still enter pickup orders yourself.</span>
             <fieldset class="field" style="border:0;padding:0;margin:0 0 12px">
               <legend class="label-text">Quantity pricing <span class="muted">(more of the same meal, lower price each)</span></legend>
               <div class="row">
@@ -1584,9 +1608,9 @@
               <div class="row">
                 <div class="field"><label for="s-t2q">Tier 2: at least (meals)</label><input type="number" id="s-t2q" name="tier2Qty" min="0" max="50" step="1" value="${tierVal(s, 1, "minQty")}" /></div>
                 <div class="field"><label for="s-t2o">Tier 2: $ off each</label><input type="number" id="s-t2o" name="tier2Off" min="0" step="0.5" value="${tierVal(s, 1, "off")}" /></div>
-                <div class="field"><label for="s-tmin">Only meals priced at least ($)</label><input type="number" id="s-tmin" name="qtyTierMinPrice" min="0" step="0.5" value="${s.qtyTierMinPrice || 0}" /></div>
+                <div class="field"><label for="s-tmin">Add-on price: meals under ($)</label><input type="number" id="s-tmin" name="qtyTierMinPrice" min="0" step="0.5" value="${s.qtyTierMinPrice || 0}" /></div>
               </div>
-              <span class="small muted">Counts copies of one meal in an order. Leave a tier at 0 to turn it off.</span>
+              <span class="small muted">Counts copies of one meal in an order. Leave a tier at 0 to turn it off. Add-ons stay full price.</span>
             </fieldset>
             <div class="field">
               <span class="label-text">Friday orders</span>
@@ -2136,12 +2160,20 @@
         macros: { cal: num(fd.get("cal")), protein: num(fd.get("protein")), carbs: num(fd.get("carbs")), fat: num(fd.get("fat")) },
         ingredients: parsed.filter((p) => p.ing).map((p) => p.ing),
       };
-      const errs = [...L.validateMeal(meal), ...bad];
+      const choiceForm = {
+        label: String(fd.get("optLabel") || "").trim(),
+        rows: Array.from({ length: L.CHOICE_ROWS }, (_, i) => Object.fromEntries(
+          ["name", "price", "cal", "protein", "carbs", "fat", "swapFrom", "swapTo"].map((k) => [k, String(fd.get(`ch${i}-${k}`) ?? "").trim()]))),
+      };
+      const editingMeal = ui.editMealId ? db.menu.find((x) => x.id === ui.editMealId) : null;
+      const opt = L.formToOptions(choiceForm, meal, editingMeal);
+      meal.options = opt.options;
+      const errs = [...L.validateMeal(meal), ...bad, ...opt.errors];
       if (weeklyLimit !== null && !(Number.isInteger(weeklyLimit) && weeklyLimit >= 1 && weeklyLimit <= 999)) errs.push("Max per week must be a whole number from 1 to 999, or blank for no limit.");
       if (description.length > 300) errs.push("Keep the description under 300 characters.");
       if (errs.length) {
         ui.errors.meal = errs;
-        ui.mealDraft = { name: fd.get("name"), price: fd.get("price"), macros: { cal: fd.get("cal"), protein: fd.get("protein"), carbs: fd.get("carbs"), fat: fd.get("fat") }, ingText: fd.get("ingredients"), description, allergens, weeklyLimit: limitRaw };
+        ui.mealDraft = { name: fd.get("name"), price: fd.get("price"), macros: { cal: fd.get("cal"), protein: fd.get("protein"), carbs: fd.get("carbs"), fat: fd.get("fat") }, ingText: fd.get("ingredients"), description, allergens, weeklyLimit: limitRaw, choiceForm };
         return render();
       }
       Object.assign(meal, { description, allergens, weeklyLimit });
@@ -2225,6 +2257,9 @@
           .map(([q, off]) => ({ minQty: Math.round(q), off: L.round2(off) }))
           .filter((t) => t.minQty >= 2 && t.off > 0),
         qtyTierMinPrice: nonNeg("qtyTierMinPrice", 0),
+        freeDeliveryMeals: Math.round(nonNeg("freeDeliveryMeals", 0)),
+        minMeals: Math.round(nonNeg("minMeals", 0)),
+        pickupOnline: fd.get("pickupOnline") === "on",
       };
       render();
       persist({ type: "settings", settings: db.settings }).then((ok) => ok && toast("Settings saved."));

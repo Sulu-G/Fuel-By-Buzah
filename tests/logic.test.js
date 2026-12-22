@@ -250,3 +250,103 @@ test("insights: counts confirmed orders since a date, repeat customers, ZIPs and
   assert.equal(w.meals, 3);
   assert.equal(w.top.name, "Bagel");
 });
+
+// ---------- Delivery rules: free delivery on N+ meals, add-ons don't count ----------
+const addOnMenu = L.indexById([...menu, { id: "cup", name: "Protein Parfait Cup", price: 5, macros: { cal: 250, protein: 20, carbs: 25, fat: 6 } }]);
+const dRules = { ...settings, qtyTierMinPrice: 8, freeDeliveryMeals: 6, minMeals: 3, pickupOnline: false };
+
+test("deliveryRules: defaults keep pickup on and no minimum", () => {
+  assert.deepEqual(L.deliveryRules({}), { pickupOnline: true, minMeals: 0, freeDeliveryMeals: 0 });
+  assert.deepEqual(L.deliveryRules(dRules), { pickupOnline: false, minMeals: 3, freeDeliveryMeals: 6 });
+});
+
+test("orderTotals: free delivery at 6 full meals; add-ons don't count", () => {
+  const five = L.orderTotals({ items: [{ mealId: "m1", qty: 5 }, { mealId: "cup", qty: 3 }], fulfillment: "delivery" }, addOnMenu, dRules);
+  assert.equal(five.fullMeals, 5);
+  assert.equal(five.mealCount, 8);
+  assert.equal(five.freeDelivery, false);
+  assert.equal(five.deliveryFee, 5);
+  const six = L.orderTotals({ items: [{ mealId: "m1", qty: 5 }, { mealId: "m2", qty: 1 }], fulfillment: "delivery" }, addOnMenu, dRules);
+  assert.equal(six.fullMeals, 6);
+  assert.equal(six.freeDelivery, true);
+  assert.equal(six.deliveryFee, 0);
+  assert.equal(six.total, six.subtotal);
+});
+
+test("orderTotals: freeDeliveryMeals 0 means delivery is always charged", () => {
+  const t = L.orderTotals({ items: [{ mealId: "m1", qty: 10 }], fulfillment: "delivery" }, addOnMenu, { ...dRules, freeDeliveryMeals: 0 });
+  assert.equal(t.deliveryFee, 5);
+});
+
+test("isAddOn uses the add-on price", () => {
+  assert.equal(L.isAddOn(5, dRules), true);
+  assert.equal(L.isAddOn(8, dRules), false);
+  assert.equal(L.isAddOn(5, {}), false);
+});
+
+// ---------- Meal choices (bacon: beef / turkey / none) ----------
+const bagel = {
+  id: "bagel", name: "Bagel", price: 13,
+  macros: { cal: 563, protein: 46, carbs: 25, fat: 31 },
+  ingredients: [{ qty: 1, unit: "ea", item: "bagel" }, { qty: 2, unit: "tbsp", item: "crumbled beef bacon" }],
+  options: [{ id: "bacon", label: "Bacon", choices: [
+    { id: "beef", label: "Beef bacon" },
+    { id: "turkey", label: "Turkey bacon", macros: { cal: -30, protein: 2, fat: -2 }, swap: { item: "crumbled beef bacon", to: "crumbled turkey bacon" } },
+    { id: "none", label: "No bacon", macros: { cal: -90, protein: -8, fat: -5 }, swap: { item: "crumbled beef bacon", to: "" } },
+  ] }],
+};
+const choiceMenu = L.indexById([bagel, ...menu]);
+const tierS = { ...settings, qtyTiers: [{ minQty: 3, off: 1 }], qtyTierMinPrice: 8 };
+
+test("itemChoice falls back to the default; meals without choices get null", () => {
+  assert.equal(L.itemChoice(bagel, "turkey").id, "turkey");
+  assert.equal(L.itemChoice(bagel, "pork").id, "beef");
+  assert.equal(L.itemChoice(bagel).id, "beef");
+  assert.equal(L.itemChoice(menu[0], "x"), null);
+});
+
+test("choice macros, names and quantity deals across choices", () => {
+  const order = { items: [{ mealId: "bagel", qty: 2, choice: "beef" }, { mealId: "bagel", qty: 1, choice: "none" }], fulfillment: "delivery" };
+  const t = L.orderTotals(order, choiceMenu, tierS);
+  assert.deepEqual(t.lines.map((l) => l.name), ["Bagel (Beef bacon)", "Bagel (No bacon)"]);
+  assert.equal(t.lines[0].unitPrice, 12); // 3 bagels in total → $1 off each
+  assert.equal(t.subtotal, 36);
+  const m = L.orderMacros(order, choiceMenu);
+  assert.equal(m.cal, 563 * 2 + 473);
+  assert.equal(m.protein, 46 * 2 + 38);
+  assert.deepEqual(L.itemMacros(bagel, L.itemChoice(bagel, "turkey")), { cal: 533, protein: 48, carbs: 25, fat: 29 });
+});
+
+test("prep counts split by choice; shopping list swaps the bacon", () => {
+  const orders = [{ items: [{ mealId: "bagel", qty: 2, choice: "beef" }, { mealId: "bagel", qty: 1, choice: "turkey" }, { mealId: "bagel", qty: 1, choice: "none" }] }];
+  const counts = L.prepCounts(orders, choiceMenu);
+  assert.deepEqual(counts.map((c) => [c.name, c.qty]), [["Bagel (Beef bacon)", 2], ["Bagel (No bacon)", 1], ["Bagel (Turkey bacon)", 1]]);
+  const list = L.shoppingList(orders, choiceMenu);
+  const get = (item) => (list.find((r) => r.item === item) || {}).qty;
+  assert.equal(get("bagel"), 4);
+  assert.equal(get("crumbled beef bacon"), 4);
+  assert.equal(get("crumbled turkey bacon"), 2);
+});
+
+test("choice form round-trips: full numbers in the form, differences on the meal", () => {
+  const f = L.choicesToForm(bagel);
+  assert.equal(f.label, "Bacon");
+  assert.equal(f.rows.length, L.CHOICE_ROWS);
+  assert.deepEqual([f.rows[1].name, f.rows[1].cal, f.rows[1].protein, f.rows[1].price], ["Turkey bacon", 533, 48, 13]);
+  const { options, errors } = L.formToOptions(f, bagel, bagel);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(options[0].choices, bagel.options[0].choices);
+});
+
+test("formToOptions: blank = same as the meal, price differences, checks", () => {
+  const form = { label: "Protein", rows: [
+    { name: "Chicken" }, { name: "Double chicken", price: "16", protein: "70", cal: "", carbs: "", fat: "" },
+    { name: "Shrimp", swapFrom: "nope", swapTo: "shrimp" }, { name: "" }, { name: "" } ] };
+  const meal = { price: 13, macros: { cal: 500, protein: 40, carbs: 50, fat: 10 }, ingredients: [{ item: "chicken" }] };
+  const r = L.formToOptions(form, meal, null);
+  assert.equal(r.options[0].choices[1].price, 3);
+  assert.deepEqual(r.options[0].choices[1].macros, { protein: 30 });
+  assert.ok(r.errors.some((e) => /isn't in the ingredient list/.test(e)));
+  assert.deepEqual(L.formToOptions({ label: "", rows: [{ name: "" }] }, meal, null), { options: [], errors: [] });
+  assert.ok(L.formToOptions({ label: "", rows: [{ name: "Only one" }] }, meal, null).errors.length === 2);
+});

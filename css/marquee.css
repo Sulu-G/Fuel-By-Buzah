@@ -1,0 +1,24 @@
+/* Auto-scrolling meal photo strip (see js/marquee.js). */
+.photo-strip.is-marquee {
+  overflow: hidden;
+  scroll-snap-type: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+.photo-strip-track {
+  display: flex;
+  gap: 10px;
+  width: max-content;
+  animation: fbz-marquee var(--marquee-duration, 30s) linear infinite;
+}
+.photo-strip.is-marquee:hover .photo-strip-track,
+.photo-strip.is-marquee:focus-within .photo-strip-track { animation-play-state: paused; }
+/* The track holds every photo twice; sliding it by half its length (plus half a gap) loops seamlessly. */
+@keyframes fbz-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-50% - 5px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .photo-strip-track { animation: none; }
+  .photo-strip.is-marquee { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+}

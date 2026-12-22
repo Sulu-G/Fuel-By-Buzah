@@ -32,7 +32,8 @@
 
   const state = {
     shop: null,
-    cart: {}, // mealId -> qty
+    cart: {}, // cart key ("mealId", or "mealId::choice" for meals with choices) -> qty
+    pick: {}, // mealId -> choice id shown on its card
     fulfillment: "delivery",
     payment: "",
     goals: {},
@@ -73,14 +74,34 @@
 
   const menuById = () => L.indexById(state.shop.menu);
   const safePhoto = (url) => (/^(https:\/\/|data:image\/(jpeg|webp|png);base64,)/.test(String(url || "")) ? url : "");
-  /** Most a customer can add of a meal: 50, or what's left this week. */
+  // Cart keys: "mealId", or "mealId::choice" for meals with choices (e.g. "bagel::turkey").
+  const cartKey = (mealId, choice) => (choice ? `${mealId}::${choice}` : mealId);
+  function splitKey(k) {
+    const i = String(k).indexOf("::");
+    return i < 0 ? { mealId: k, choice: null } : { mealId: k.slice(0, i), choice: k.slice(i + 2) };
+  }
+  const mealOf = (k) => state.shop.menu.find((x) => x.id === splitKey(k).mealId);
+  const inCart = (mealId) => Object.entries(state.cart).some(([k, q]) => q > 0 && splitKey(k).mealId === mealId);
+  const cartToItems = (cart) => Object.entries(cart).filter(([, q]) => q > 0).map(([k, qty]) => {
+    const { mealId, choice } = splitKey(k);
+    return choice ? { mealId, qty, choice } : { mealId, qty };
+  });
+  /** The cart key a meal card's stepper controls: the meal, or the meal + the choice picked on its card. */
+  function selKey(m) {
+    const c = L.itemChoice(m, state.pick[m.id]);
+    return cartKey(m.id, c ? c.id : null);
+  }
+
+  /** Most a customer can add for one cart key: 50, or what's left this week (shared by all choices of a meal). */
   function maxFor(id) {
-    const m = state.shop.menu.find((x) => x.id === id);
-    const left = m && m.remaining != null ? Math.max(0, Number(m.remaining)) : MAX_QTY;
-    return Math.min(MAX_QTY, left);
+    const { mealId } = splitKey(id);
+    const m = state.shop.menu.find((x) => x.id === mealId);
+    if (!m || m.remaining == null) return MAX_QTY;
+    const others = Object.entries(state.cart).reduce((n, [k, q]) => n + (k !== id && splitKey(k).mealId === mealId ? q : 0), 0);
+    return Math.min(MAX_QTY, Math.max(0, Number(m.remaining) - others));
   }
   const shopLink = (extra = "") => `order.html?${isDemo ? "demo" : `shop=${encodeURIComponent(slug)}`}${extra}`;
-  const cartItems = () => Object.entries(state.cart).filter(([, q]) => q > 0).map(([mealId, qty]) => ({ mealId, qty }));
+  const cartItems = () => cartToItems(state.cart);
   const windowInfo = () => L.orderWindow(state.shop.today, state.shop.settings);
 
   function paymentOptions() {
@@ -91,6 +112,24 @@
     if (s.acceptCash !== false) out.push({ key: "cash", label: "Cash", detail: state.fulfillment === "pickup" ? "at pickup" : "at delivery" });
     return out;
   }
+
+  /** "$5 delivery, free on 6+ meals" — from Manager → Settings. */
+  function deliveryText(s) {
+    const r = L.deliveryRules(s);
+    if (!(Number(s.deliveryFee) > 0)) return "Free delivery";
+    return `${money(s.deliveryFee).replace(/\.00$/, "")} delivery${r.freeDeliveryMeals ? `, free on ${r.freeDeliveryMeals}+ meals` : ""}`;
+  }
+
+  /** "Add-ons (Protein Parfait Cup) don't count." or "" when the menu has none. */
+  function addOnNote(s) {
+    const names = (state.shop.menu || []).filter((m) => L.isAddOn(m.price, s)).map((m) => m.name);
+    return names.length ? ` Add-ons (${names.join(", ")}) don't count.` : "";
+  }
+
+  /** Sunday delivery window from settings, e.g. "12–8 PM" ("" if not set). */
+  const deliveryWindow = (s) => String((s && s.deliveryWindow) || "").trim();
+
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
   function quote() {
     const order = { items: cartItems(), fulfillment: state.fulfillment, lateFee: windowInfo().lateFee };
@@ -115,7 +154,8 @@
   }
 
   function photoStripHtml() {
-    const shots = state.shop.menu.map((m) => ({ m, src: safePhoto(m.photo) })).filter((x) => x.src).slice(0, 6);
+    // Every meal on the menu with a photo (the strip scrolls, so new meals show up as soon as they're on).
+    const shots = state.shop.menu.map((m) => ({ m, src: safePhoto(m.photo) })).filter((x) => x.src).slice(0, 12);
     if (shots.length < 2) return "";
     return `<div class="photo-strip" aria-label="This week's meals">${shots.map(({ m, src }) =>
       `<a href="#meal-${esc(m.id)}" class="photo-strip-item"><img src="${esc(src)}" alt="${esc(m.name)}" loading="lazy" /><span>${esc(m.name)}</span></a>`).join("")}</div>`;
@@ -127,8 +167,10 @@
     const payText = pays.length > 1 ? `${pays.slice(0, -1).join(", ")} or ${pays[pays.length - 1]}` : pays[0] || "the payment options at checkout";
     const tiers = L.qtyTiers(s);
     const items = [
-      ["When do I get my meals?", `Order by Thursday at 11:59 PM. Meals are cooked fresh and delivered (or ready for pickup) on Sunday.${s.lateOrders === "fee" ? ` Friday orders are accepted with a ${money(s.lateFee)} late fee.` : " Orders placed after Thursday go to the following week."}`],
-      ["Where do you deliver?", `Richmond and Greater Houston. Delivery is ${Number(s.deliveryFee) > 0 ? money(s.deliveryFee) : "free"}${Number(s.pickupDiscountPct) > 0 ? `, or pick up and save ${s.pickupDiscountPct}%` : ""}. Enter your address at checkout and we'll confirm.`],
+      ["When do I get my meals?", `Order by Thursday at 11:59 PM. Meals are cooked fresh and ${L.deliveryRules(s).pickupOnline ? "delivered (or ready for pickup)" : "delivered"} on Sunday${deliveryWindow(s) ? `, ${deliveryWindow(s)}` : ""}.${s.lateOrders === "fee" ? ` Friday orders are accepted with a ${money(s.lateFee)} late fee.` : " Orders placed after Thursday go to the following week."}`],
+      ["Where do you deliver?", `Richmond and Greater Houston. ${deliveryText(s)}${L.deliveryRules(s).pickupOnline && Number(s.pickupDiscountPct) > 0 ? `, or pick up and save ${s.pickupDiscountPct}%` : ""}. Enter your address at checkout and we'll confirm.`],
+      ["What if I'm not home?", "We text you when we're about 15 minutes away. If you won't be home, set out a cooler with ice packs and say so in the order notes, and we'll leave your meals in it. Otherwise we'll come back later that day. Meals shouldn't sit out of the fridge for more than 2 hours."],
+      ...(L.deliveryRules(s).minMeals ? [["Is there a minimum order?", `Yes, ${plural(L.deliveryRules(s).minMeals, "meal")} per order.${addOnNote(s)}`]] : []),
       ["How long do the meals last?", "Keep them in the fridge and eat within 3–4 days. Freeze any you won't get to by then."],
       ["How do I reheat them?", "Take out the sauce cups, crack the lid, and microwave for 2–3 minutes until hot all the way through. Stir halfway for rice bowls. Parfaits are eaten cold."],
       ["What about allergies?", "Each meal lists its major allergens, and you can hide meals with the filter above the menu. Everything is made in a shared kitchen, so traces are possible. Tell us about any allergy in the order notes."],
@@ -136,8 +178,9 @@
       ...(tiers.length ? [["Do you have deals for bigger orders?", `Yes. Order ${tiers.map((t) => `${t.minQty}+ of the same meal for ${money(t.off)} off each`).join(", or ")}.${Number(s.qtyTierMinPrice) > 0 ? ` Add-ons under ${money(s.qtyTierMinPrice)} stay full price.` : ""}`]] : []),
       ["Can I change or cancel my order?", "Yes, before Thursday's cutoff. Reply to your confirmation text, or use Track order at the top of this page."],
     ];
+    const rules = L.deliveryRules(s);
     return `<h2 class="section-title" id="faq">Questions</h2>
-      <section class="card faq">${items.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>`;
+      <section class="card faq" data-delivery="${esc(deliveryText(s))}" data-min="${rules.minMeals}" data-pickup="${rules.pickupOnline ? 1 : 0}" data-window="${esc(deliveryWindow(s))}">${items.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>`;
   }
 
   /** "3+ $14 each · 5+ $13 each" under a meal's price, when quantity pricing applies to it. */
@@ -213,7 +256,7 @@
     const canReorder = re && re.meals > 0 && !cartItems().length;
     let reorderLine = "";
     if (canReorder) {
-      const t = L.orderTotals({ items: Object.entries(re.cart).map(([mealId, qty]) => ({ mealId, qty })), fulfillment: last.fulfillment || state.fulfillment, lateFee: windowInfo().lateFee }, menuById(), state.shop.settings);
+      const t = L.orderTotals({ items: cartToItems(re.cart), fulfillment: last.fulfillment || state.fulfillment, lateFee: windowInfo().lateFee }, menuById(), state.shop.settings);
       reorderLine = `<button class="btn btn-sm" type="button" data-reorder>Same as last time · ${re.meals} meal${re.meals === 1 ? "" : "s"} · ${money(t.total)}</button>`;
     }
     return `<section class="card welcome" id="welcome">
@@ -266,7 +309,7 @@
       if (prefs && Array.isArray(prefs.avoid)) state.avoid = new Set(prefs.avoid.filter((k) => L.ALLERGEN_LABELS[k]));
       const last = readJSON(LAST_KEY);
       if (last) {
-        if (last.fulfillment === "pickup" || last.fulfillment === "delivery") state.fulfillment = last.fulfillment;
+        if (last.fulfillment === "delivery" || (last.fulfillment === "pickup" && L.deliveryRules(s).pickupOnline)) state.fulfillment = last.fulfillment;
         if (last.payment) state.payment = last.payment;
         if (last.goals && !Object.keys(state.goals).length) state.goals = { ...last.goals };
       }
@@ -281,7 +324,7 @@
           <img class="hero-logo" src="img/logo-full.png" alt="Fuel by BuZah" width="282" height="600" />
           <div>
             <h1>Build your week of <span class="hl">meals</span></h1>
-            <p>Pick your meals, see your macros, and choose delivery or pickup.</p>
+            <p>${L.deliveryRules(s).pickupOnline ? "Pick your meals, see your macros, and choose delivery or pickup." : "Pick your meals, see your macros, and get them delivered Sunday."}</p>
           </div>
         </div>
         ${proofHtml()}
@@ -306,16 +349,17 @@
                 <div class="field"><label for="c-name">Name</label><input type="text" id="c-name" name="name" autocomplete="name" value="${esc(c.name || "")}" required /></div>
                 <div class="field"><label for="c-phone">Phone (for order updates)</label><input type="tel" id="c-phone" name="phone" autocomplete="tel" inputmode="tel" value="${esc(c.phone || "")}" required /></div>
               </div>
-              <div class="field">
+              ${L.deliveryRules(s).pickupOnline ? `<div class="field">
                 <span class="label-text">Delivery or pickup?</span>
                 <div class="radio-group">
                   <label><input type="radio" name="fulfillment" value="delivery" ${state.fulfillment === "delivery" ? "checked" : ""}/> Delivery${s.deliveryFee ? ` (+${money(s.deliveryFee)})` : " (free)"}</label>
                   <label><input type="radio" name="fulfillment" value="pickup" ${state.fulfillment === "pickup" ? "checked" : ""}/> Pickup${s.pickupDiscountPct ? ` (save ${s.pickupDiscountPct}%)` : ""}</label>
                 </div>
-              </div>
+              </div>` : ""}
               <div class="field" id="address-field" ${state.fulfillment === "pickup" ? "hidden" : ""}>
                 <label for="c-address">Delivery address</label>
                 <input type="text" id="c-address" name="address" autocomplete="street-address" value="${esc(c.address || "")}" placeholder="Street, apt, city" />
+                <span class="small muted">Delivered Sunday${deliveryWindow(s) ? ` ${esc(deliveryWindow(s))}` : ""} in Richmond and Greater Houston. We text you 15 minutes before we arrive. ${esc(deliveryText(s))}.</span>
               </div>
               <div class="field">
                 <span class="label-text">How will you pay?</span>
@@ -323,7 +367,7 @@
               </div>
               <div class="field">
                 <label for="c-notes">Notes (optional)</label>
-                <input type="text" id="c-notes" name="notes" maxlength="500" placeholder="Allergies, gate code, swaps…" />
+                <input type="text" id="c-notes" name="notes" maxlength="500" placeholder="Allergies, gate code, cooler at the door…" />
               </div>
               ${isReturning() ? "" : `<div class="field">
                 <label for="c-heard">How did you hear about us? (optional)</label>
@@ -371,19 +415,45 @@
     const hidden = allergens.some((k) => state.avoid.has(k));
     const left = m.remaining == null ? null : Math.max(0, Number(m.remaining));
     const stock = left === 0 ? `<span class="stock out">Sold out this week</span>` : left != null && left <= 5 ? `<span class="stock low">Only ${left} left</span>` : "";
+    const choice = L.itemChoice(m, state.pick[m.id]);
     return `
-      <article class="card menu-card${photo ? " has-photo" : ""}${state.cart[m.id] ? " in-cart" : ""}${left === 0 ? " is-sold-out" : ""}" id="meal-${esc(m.id)}" data-meal="${esc(m.id)}" ${hidden ? "hidden" : ""}>
+      <article class="card menu-card${photo ? " has-photo" : ""}${inCart(m.id) ? " in-cart" : ""}${left === 0 ? " is-sold-out" : ""}" id="meal-${esc(m.id)}" data-meal="${esc(m.id)}" ${hidden ? "hidden" : ""}>
         ${photo ? `<img class="menu-photo" src="${esc(photo)}" alt="${esc(m.name)}" loading="lazy" />` : ""}
         ${popularRank(m.id) === 0 ? `<span class="pop-badge">Most ordered</span>` : popularRank(m.id) === 1 ? `<span class="pop-badge">Popular</span>` : ""}
-        <div class="top"><h3>${esc(m.name)}</h3><span class="price">${money(m.price)}</span></div>
+        <div class="top"><h3>${esc(m.name)}</h3><span class="price">${money(L.itemPrice(m, choice))}</span></div>
         ${tierNote(m)}
         ${m.description ? `<p class="menu-desc">${esc(m.description)}</p>` : ""}
-        ${macroChips(m.macros || {})}
+        ${macroChips(choice ? L.itemMacros(m, choice) : m.macros || {})}
         ${allergens.length ? `<div class="contains"><span>Contains:</span> ${allergens.map((k) => `<span class="allergen-chip">${esc(L.ALLERGEN_LABELS[k])}</span>`).join("")}</div>` : ""}
         ${(m.ingredients || []).length ? `<details class="whats-in"><summary>What's in it</summary><p>${esc(m.ingredients.join(", "))}</p></details>` : ""}
         ${stock}
-        <div class="stepper" data-stepper="${esc(m.id)}">${stepperHtml(m.id)}</div>
+        ${choicesHtml(m, choice)}
+        <div class="stepper" data-stepper="${esc(selKey(m))}">${stepperHtml(selKey(m))}</div>
       </article>`;
+  }
+
+  /** "Bacon: [Beef] [Turkey] [None]" on a meal card, plus what's already in the order. */
+  function choicesHtml(m, cur) {
+    const list = L.mealChoices(m);
+    if (!list.length) return "";
+    const counts = list.map((c) => [c, state.cart[cartKey(m.id, c.id)] || 0]).filter(([, q]) => q > 0);
+    return `<div class="choice-row" role="group" aria-label="${esc(L.optionLabel(m))}">
+        <span class="small muted">${esc(L.optionLabel(m))}:</span>
+        ${list.map((c) => `<button type="button" class="chip-toggle" data-choose="${esc(m.id)}" data-choice="${esc(c.id)}" aria-pressed="${c.id === cur.id}">${esc(c.label)}</button>`).join("")}
+      </div>
+      ${counts.length ? `<div class="small muted choice-counts">In your order: ${counts.map(([c, q]) => `${q} ${esc(c.label)}`).join(", ")}</div>` : ""}`;
+  }
+
+  /** Redraw one meal card (after picking a choice or changing a meal that has choices). */
+  function redrawCard(mealId, focusSel) {
+    const m = state.shop.menu.find((x) => x.id === mealId);
+    const card = document.querySelector(`[data-meal="${CSS.escape(mealId)}"]`);
+    if (!m || !card) return;
+    card.outerHTML = menuCardHtml(m);
+    if (focusSel) {
+      const fresh = document.querySelector(`[data-meal="${CSS.escape(mealId)}"] ${focusSel}`);
+      if (fresh) fresh.focus();
+    }
   }
 
   function allergenFilterHtml() {
@@ -413,7 +483,8 @@
   /** Quantity control: tap +/−, type a number, or pick one from the ▾ menu. */
   function stepperHtml(id) {
     const q = state.cart[id] || 0;
-    const name = (state.shop.menu.find((m) => m.id === id) || {}).name || "meal";
+    const meal = mealOf(id);
+    const name = meal ? L.itemName(meal, L.itemChoice(meal, splitKey(id).choice)) : "meal";
     const max = maxFor(id);
     if (!q && max === 0) return `<button type="button" class="add add-label sold-out" disabled>Sold out</button>`;
     const menuBtn = `<button type="button" class="qty-menu-btn" data-qtymenu="${esc(id)}" aria-haspopup="listbox" aria-label="Choose how many ${esc(name)}">▾</button>`;
@@ -473,7 +544,8 @@
     }
     state.cart[id] = q;
     const card = input.closest(".menu-card");
-    if (card) card.classList.toggle("in-cart", q > 0);
+    if (card) card.classList.toggle("in-cart", inCart(splitKey(id).mealId));
+    if (commit && splitKey(id).choice) redrawCard(splitKey(id).mealId, ".qty-input");
     updateSummary();
   }
 
@@ -482,6 +554,19 @@
     if (!pays.length) return `<div class="muted small">Payment details will be shared when your order is confirmed.</div>`;
     return pays.map((p) => `
       <label><input type="radio" name="payment" value="${p.key}" ${state.payment === p.key ? "checked" : ""}/> ${esc(p.label)} <span class="muted">${esc(p.detail)}</span></label>`).join("");
+  }
+
+  /** Under the minimum, or close to free delivery: say how many more meals it takes. */
+  function orderNudge(t) {
+    const s = state.shop.settings;
+    const r = L.deliveryRules(s);
+    if (r.minMeals && t.fullMeals < r.minMeals) {
+      return `<div class="order-nudge need" role="status">Add ${plural(r.minMeals - t.fullMeals, "more meal")} to check out. Orders start at ${plural(r.minMeals, "meal")}.${esc(addOnNote(s))}</div>`;
+    }
+    if (state.fulfillment === "delivery" && r.freeDeliveryMeals && !t.freeDelivery && t.deliveryFee > 0) {
+      return `<div class="order-nudge" role="status">Add ${plural(r.freeDeliveryMeals - t.fullMeals, "more meal")} for free delivery.</div>`;
+    }
+    return "";
   }
 
   function updateSummary() {
@@ -499,10 +584,12 @@
           ${t.pickupDiscount ? `<div class="line"><span>Pickup discount</span><span>−${money(t.pickupDiscount)}</span></div>` : ""}
           ${t.tax ? `<div class="line"><span>Tax</span><span>${money(t.tax)}</span></div>` : ""}
           ${t.deliveryFee ? `<div class="line"><span>Delivery</span><span>${money(t.deliveryFee)}</span></div>` : ""}
+          ${t.freeDelivery ? `<div class="line tier-saved"><span>Delivery</span><span>Free</span></div>` : ""}
           ${t.lateFee ? `<div class="line"><span>Late order fee</span><span>${money(t.lateFee)}</span></div>` : ""}
           <div class="line total"><span>Total</span><span>${money(t.total)}</span></div>
           ${t.tax ? "" : `<div class="small muted">Meal prices include sales tax.</div>`}
         </div>
+        ${orderNudge(t)}
         <a class="btn" href="#checkout" style="width:100%">Continue to details</a>`
       : `<div class="empty" style="padding:16px 8px">Tap <strong>Add</strong> on a meal to start your order.</div>`}`;
 
@@ -531,11 +618,15 @@
     const max = maxFor(id);
     if (q > max) toast(max ? `Only ${max} left this week.` : "Sold out for this week.");
     state.cart[id] = Math.max(0, Math.min(max, q));
+    if (splitKey(id).choice) {
+      redrawCard(splitKey(id).mealId, keepFocus ? ".qty-input, [data-add]" : "");
+      return updateSummary();
+    }
     const card = document.querySelector(`[data-meal="${CSS.escape(id)}"]`);
     if (card) {
       const box = card.querySelector("[data-stepper]");
       box.innerHTML = stepperHtml(id);
-      card.classList.toggle("in-cart", state.cart[id] > 0);
+      card.classList.toggle("in-cart", inCart(id));
       if (keepFocus) {
         const target = box.querySelector(".qty-input") || box.querySelector("[data-add]");
         if (target) target.focus();
@@ -828,6 +919,8 @@
     const items = cartItems();
     const errs = [];
     if (!items.length) errs.push("Add at least one meal.");
+    const minMeals = L.deliveryRules(state.shop.settings).minMeals;
+    if (items.length && minMeals && quote().totals.fullMeals < minMeals) errs.push(`Orders need at least ${plural(minMeals, "meal")}.${addOnNote(state.shop.settings)}`);
     if (contact.name.length < 2) errs.push("Please enter your name.");
     if (digits.length !== 10) errs.push("Please enter a 10-digit phone number.");
     if (state.fulfillment === "delivery" && contact.address.length < 5) errs.push("Please enter a delivery address.");
@@ -903,6 +996,11 @@
       return setQty(id, Number(pick.dataset.pick), true);
     }
     if (!e.target.closest("#qty-pop")) closeQtyMenu();
+    const chooser = e.target.closest("[data-choose]");
+    if (chooser) {
+      state.pick[chooser.dataset.choose] = chooser.dataset.choice;
+      return redrawCard(chooser.dataset.choose, `[data-choice="${CSS.escape(chooser.dataset.choice)}"]`);
+    }
     const t = e.target.closest("[data-add],[data-inc],[data-dec],[data-copy],[data-restart],[data-reorder],[data-forget],[data-ics],[data-install],[data-avoid],[data-plan-action]");
     if (!t) return;
     if (t.hasAttribute("data-reorder")) return applyReorder();
@@ -1002,7 +1100,7 @@
           const w = L.orderWindow(L.toISODate(new Date()), d.settings).weekOf;
           const sold = L.soldForWeek(d.orders.map((o) => ({ ...o, weekOf: w })), w);
           return d.menu.filter((m) => m.active !== false).map((m) => ({
-            id: m.id, name: m.name, price: m.price, macros: m.macros, description: m.description, allergens: m.allergens, photo: m.photo,
+            id: m.id, name: m.name, price: m.price, macros: m.macros, description: m.description, allergens: m.allergens, photo: m.photo, options: m.options || [],
             ingredients: [...new Set(m.ingredients.map((i) => i.item.toLowerCase()))].sort(),
             remaining: m.weeklyLimit ? Math.max(0, m.weeklyLimit - (sold.get(m.id) || 0)) : null,
           }));

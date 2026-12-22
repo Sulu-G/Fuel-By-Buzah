@@ -33,11 +33,15 @@
       managerUrl: "",
       qtyTiers: [], // e.g. [{ minQty: 3, off: 1 }, { minQty: 5, off: 2 }]
       qtyTierMinPrice: 0,
+      pickupOnline: true, // false = online orders are delivery only
+      minMeals: 0, // online orders need at least this many full meals (add-ons don't count)
+      freeDeliveryMeals: 0, // free delivery from this many full meals (0 = off)
+      deliveryWindow: "", // Sunday delivery window shown to customers, e.g. "12–8 PM"
     };
   }
 
   function buildDemoData(todayISO) {
-    const settings = { ...defaultSettings(), cashApp: "$FuelByBuzahDemo", zelle: "demo@fuelbybuzah.com", qtyTiers: [{ minQty: 3, off: 1 }, { minQty: 5, off: 2 }], qtyTierMinPrice: 8 };
+    const settings = { ...defaultSettings(), cashApp: "$FuelByBuzahDemo", zelle: "demo@fuelbybuzah.com", qtyTiers: [{ minQty: 3, off: 1 }, { minQty: 5, off: 2 }], qtyTierMinPrice: 8, pickupOnline: false, minMeals: 3, freeDeliveryMeals: 6, deliveryWindow: "12–8 PM" };
 
     const menu = [
       {
@@ -58,6 +62,10 @@
         photo: "",
         weeklyLimit: null,
         name: "Turkey Taco Bowl",
+        options: [{ id: "rice", label: "Base", choices: [
+          { id: "rice", label: "Rice" },
+          { id: "lettuce", label: "Lettuce", macros: { cal: -190, protein: -4, carbs: -42 }, swap: { item: "jasmine rice", to: "romaine lettuce" } },
+        ] }],
         price: 12.5,
         macros: { cal: 610, protein: 44, carbs: 62, fat: 19 },
         ingredients: ["0.35 lb ground turkey", "1 cup jasmine rice", "0.5 cup black beans", "0.25 cup salsa", "0.5 ea avocado"].map(ing),
