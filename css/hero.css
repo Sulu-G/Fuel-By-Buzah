@@ -1,0 +1,7 @@
+/* Top of the order page (see js/hero.js). */
+.hero-brand .proof { margin: 0; }
+.hero-brand p { margin-bottom: 12px; }
+@media (min-width: 601px) {
+  .hero h1 { font-size: clamp(2rem, 3.2vw, 2.7rem); line-height: 1.1; margin-bottom: 6px; }
+  .hero-brand p { font-size: 1.08rem; }
+}
