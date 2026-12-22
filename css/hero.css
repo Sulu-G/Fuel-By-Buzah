@@ -31,6 +31,10 @@
 .how-when .countdown { margin-top: 6px; }
 #menu-grid { scroll-margin-top: 80px; }
 
+/* "Add 2 more meals for free delivery" under the order total. */
+.order-nudge { margin: 10px 0; padding: 8px 12px; border-radius: 10px; font-size: 0.88rem; background: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent-line); }
+.order-nudge.need { background: none; color: var(--gold, #D6B23C); border-color: var(--gold, #D6B23C); }
+
 /* Phones and tablets: keep the menu close to the top. The steps and button only show beside
    the headline on wide screens; smaller screens get the dates, countdown and fees. */
 @media (max-width: 959px) {

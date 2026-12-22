@@ -12,15 +12,17 @@
   "use strict";
   var AREA = "Richmond & Greater Houston"; // also in the FAQ answer in js/order.js
 
-  function feesLine() {
-    // Read the fee wording from the FAQ answer order.js wrote from your settings.
+  function faqData() {
+    // order.js writes the delivery wording from your settings onto the FAQ section.
     var faq = document.querySelector(".faq");
-    var txt = faq ? faq.textContent : "";
-    var fee = /Delivery is (\$[\d.]+|free)/.exec(txt);
-    var save = /save (\d+(?:\.\d+)?)%/.exec(txt);
+    return (faq && faq.dataset) || {};
+  }
+
+  function feesLine() {
+    var d = faqData();
     var parts = [];
-    if (fee) parts.push(fee[1] === "free" ? "Free delivery" : "Delivery " + fee[1].replace(/\.00$/, ""));
-    if (save) parts.push("pickup saves " + save[1] + "%");
+    if (d.delivery) parts.push(d.delivery);
+    if (Number(d.min) > 0) parts.push(d.min + "-meal minimum");
     return parts.join(" · ");
   }
 
@@ -51,7 +53,7 @@
       '<ol class="how-steps">' +
       "<li><b>Pick your meals</b><span>Macros and allergens on every one</span></li>" +
       "<li><b>Order by Thursday night</b><span>We text you to confirm</span></li>" +
-      "<li><b>Cooked fresh, ready Sunday</b><span>Delivered or picked up</span></li>" +
+      "<li><b>Cooked fresh, ready Sunday</b><span>" + (faqData().pickup === "0" ? "Delivered to your door" : "Delivered or picked up") + "</span></li>" +
       "</ol>" +
       '<div class="how-when"></div>' +
       '<p class="how-fees"></p>' +

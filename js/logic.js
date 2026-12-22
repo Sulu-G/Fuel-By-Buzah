@@ -128,9 +128,29 @@
       .sort((a, b) => a.minQty - b.minQty);
   }
 
+  /**
+   * Add-ons: meals priced under settings.qtyTierMinPrice (e.g. a $5 parfait). They get no quantity
+   * deals and don't count toward the order minimum or free delivery.
+   */
+  function isAddOn(price, settings) {
+    return (Number(price) || 0) < (Number(settings && settings.qtyTierMinPrice) || 0);
+  }
+
+  /**
+   * Delivery rules from settings (same rules as fuel_private.price_order / place_order):
+   *  pickupOnline      false → online orders are delivery only (default true)
+   *  minMeals          online orders need at least this many full meals (add-ons don't count); 0 = no minimum
+   *  freeDeliveryMeals delivery is free once an order has this many full meals; 0 = never free
+   */
+  function deliveryRules(settings) {
+    const s = settings || {};
+    const whole = (v) => Math.max(0, Math.round(Number(v) || 0));
+    return { pickupOnline: s.pickupOnline !== false, minMeals: whole(s.minMeals), freeDeliveryMeals: whole(s.freeDeliveryMeals) };
+  }
+
   function tierUnitPrice(price, qty, settings) {
     const p = Number(price) || 0;
-    if (p < (Number(settings && settings.qtyTierMinPrice) || 0)) return p;
+    if (isAddOn(p, settings)) return p;
     let off = 0;
     for (const t of qtyTiers(settings)) if (qty >= t.minQty) off = Math.max(off, t.off);
     return round2(Math.max(p - off, 0));
@@ -151,7 +171,7 @@
         if (!meal) return null;
         const unitPrice = tierUnitPrice(meal.price, it.qty, settings);
         return {
-          mealId: meal.id, name: meal.name, qty: it.qty, basePrice: meal.price, unitPrice,
+          mealId: meal.id, name: meal.name, qty: it.qty, basePrice: meal.price, unitPrice, addOn: isAddOn(meal.price, settings),
           lineTotal: round2(unitPrice * it.qty), lineSavings: round2((meal.price - unitPrice) * it.qty),
         };
       })
@@ -162,12 +182,15 @@
     const pickupDiscount = order.fulfillment === "pickup" ? round2((subtotal * (settings.pickupDiscountPct || 0)) / 100) : 0;
     const taxable = round2(subtotal - pickupDiscount);
     const tax = round2((taxable * (settings.taxRatePct || 0)) / 100);
-    const deliveryFee = order.fulfillment === "delivery" ? round2(settings.deliveryFee || 0) : 0;
+    const mealCount = lines.reduce((s, l) => s + l.qty, 0);
+    const fullMeals = lines.reduce((s, l) => s + (l.addOn ? 0 : l.qty), 0);
+    const rules = deliveryRules(settings);
+    const freeDelivery = order.fulfillment === "delivery" && rules.freeDeliveryMeals > 0 && fullMeals >= rules.freeDeliveryMeals;
+    const deliveryFee = order.fulfillment === "delivery" && !freeDelivery ? round2(settings.deliveryFee || 0) : 0;
     const lateFee = round2(order.lateFee || 0);
     const total = round2(taxable + tax + deliveryFee + lateFee);
-    const mealCount = lines.reduce((s, l) => s + l.qty, 0);
 
-    return { lines, mealCount, subtotal, qtySavings, pickupDiscount, tax, deliveryFee, lateFee, total };
+    return { lines, mealCount, fullMeals, subtotal, qtySavings, pickupDiscount, tax, deliveryFee, freeDelivery, lateFee, total };
   }
 
   // ---------- Macros ----------
@@ -537,6 +560,8 @@
     qtyTiers,
     tierUnitPrice,
     lowestTierPrice,
+    isAddOn,
+    deliveryRules,
     formatIngredient,
     shoppingList,
     prepCounts,

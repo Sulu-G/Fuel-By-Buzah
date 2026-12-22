@@ -33,11 +33,14 @@
       managerUrl: "",
       qtyTiers: [], // e.g. [{ minQty: 3, off: 1 }, { minQty: 5, off: 2 }]
       qtyTierMinPrice: 0,
+      pickupOnline: true, // false = online orders are delivery only
+      minMeals: 0, // online orders need at least this many full meals (add-ons don't count)
+      freeDeliveryMeals: 0, // free delivery from this many full meals (0 = off)
     };
   }
 
   function buildDemoData(todayISO) {
-    const settings = { ...defaultSettings(), cashApp: "$FuelByBuzahDemo", zelle: "demo@fuelbybuzah.com", qtyTiers: [{ minQty: 3, off: 1 }, { minQty: 5, off: 2 }], qtyTierMinPrice: 8 };
+    const settings = { ...defaultSettings(), cashApp: "$FuelByBuzahDemo", zelle: "demo@fuelbybuzah.com", qtyTiers: [{ minQty: 3, off: 1 }, { minQty: 5, off: 2 }], qtyTierMinPrice: 8, pickupOnline: false, minMeals: 3, freeDeliveryMeals: 6 };
 
     const menu = [
       {
