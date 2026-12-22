@@ -283,3 +283,47 @@ test("isAddOn uses the add-on price", () => {
   assert.equal(L.isAddOn(8, dRules), false);
   assert.equal(L.isAddOn(5, {}), false);
 });
+
+// ---------- Meal choices (bacon: beef / turkey / none) ----------
+const bagel = {
+  id: "bagel", name: "Bagel", price: 13,
+  macros: { cal: 563, protein: 46, carbs: 25, fat: 31 },
+  ingredients: [{ qty: 1, unit: "ea", item: "bagel" }, { qty: 2, unit: "tbsp", item: "crumbled beef bacon" }],
+  options: [{ id: "bacon", label: "Bacon", choices: [
+    { id: "beef", label: "Beef bacon" },
+    { id: "turkey", label: "Turkey bacon", macros: { cal: -30, protein: 2, fat: -2 }, swap: { item: "crumbled beef bacon", to: "crumbled turkey bacon" } },
+    { id: "none", label: "No bacon", macros: { cal: -90, protein: -8, fat: -5 }, swap: { item: "crumbled beef bacon", to: "" } },
+  ] }],
+};
+const choiceMenu = L.indexById([bagel, ...menu]);
+const tierS = { ...settings, qtyTiers: [{ minQty: 3, off: 1 }], qtyTierMinPrice: 8 };
+
+test("itemChoice falls back to the default; meals without choices get null", () => {
+  assert.equal(L.itemChoice(bagel, "turkey").id, "turkey");
+  assert.equal(L.itemChoice(bagel, "pork").id, "beef");
+  assert.equal(L.itemChoice(bagel).id, "beef");
+  assert.equal(L.itemChoice(menu[0], "x"), null);
+});
+
+test("choice macros, names and quantity deals across choices", () => {
+  const order = { items: [{ mealId: "bagel", qty: 2, choice: "beef" }, { mealId: "bagel", qty: 1, choice: "none" }], fulfillment: "delivery" };
+  const t = L.orderTotals(order, choiceMenu, tierS);
+  assert.deepEqual(t.lines.map((l) => l.name), ["Bagel (Beef bacon)", "Bagel (No bacon)"]);
+  assert.equal(t.lines[0].unitPrice, 12); // 3 bagels in total → $1 off each
+  assert.equal(t.subtotal, 36);
+  const m = L.orderMacros(order, choiceMenu);
+  assert.equal(m.cal, 563 * 2 + 473);
+  assert.equal(m.protein, 46 * 2 + 38);
+  assert.deepEqual(L.itemMacros(bagel, L.itemChoice(bagel, "turkey")), { cal: 533, protein: 48, carbs: 25, fat: 29 });
+});
+
+test("prep counts split by choice; shopping list swaps the bacon", () => {
+  const orders = [{ items: [{ mealId: "bagel", qty: 2, choice: "beef" }, { mealId: "bagel", qty: 1, choice: "turkey" }, { mealId: "bagel", qty: 1, choice: "none" }] }];
+  const counts = L.prepCounts(orders, choiceMenu);
+  assert.deepEqual(counts.map((c) => [c.name, c.qty]), [["Bagel (Beef bacon)", 2], ["Bagel (No bacon)", 1], ["Bagel (Turkey bacon)", 1]]);
+  const list = L.shoppingList(orders, choiceMenu);
+  const get = (item) => (list.find((r) => r.item === item) || {}).qty;
+  assert.equal(get("bagel"), 4);
+  assert.equal(get("crumbled beef bacon"), 4);
+  assert.equal(get("crumbled turkey bacon"), 2);
+});
