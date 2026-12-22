@@ -154,7 +154,8 @@
   }
 
   function photoStripHtml() {
-    const shots = state.shop.menu.map((m) => ({ m, src: safePhoto(m.photo) })).filter((x) => x.src).slice(0, 6);
+    // Every meal on the menu with a photo (the strip scrolls, so new meals show up as soon as they're on).
+    const shots = state.shop.menu.map((m) => ({ m, src: safePhoto(m.photo) })).filter((x) => x.src).slice(0, 12);
     if (shots.length < 2) return "";
     return `<div class="photo-strip" aria-label="This week's meals">${shots.map(({ m, src }) =>
       `<a href="#meal-${esc(m.id)}" class="photo-strip-item"><img src="${esc(src)}" alt="${esc(m.name)}" loading="lazy" /><span>${esc(m.name)}</span></a>`).join("")}</div>`;

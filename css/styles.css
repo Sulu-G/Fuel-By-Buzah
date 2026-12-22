@@ -476,6 +476,14 @@ tr.recalled td { background: var(--bad-soft); }
 .allergen-field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
 .allergen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px 10px; margin-top: 6px; font-size: 0.9rem; }
 .allergen-grid label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.choice-editor summary { cursor: pointer; }
+.choice-table { min-width: 720px; }
+.choice-table th { font-size: 0.78rem; white-space: nowrap; }
+.choice-table td { padding: 4px; }
+.choice-table input { width: 100%; min-width: 0; padding: 6px 8px; }
+.choice-table td:first-child input { min-width: 130px; }
+.choice-table td:nth-child(n+2):nth-child(-n+6) input { width: 72px; }
+.choice-table td:nth-child(n+7) input { min-width: 140px; }
 .meal-photo { width: calc(100% + 32px); margin: -16px -16px 4px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius) var(--radius) 0 0; display: block; }
 .badge.out-area { background: var(--bad-soft); color: var(--bad); }
 .badge.in-area { background: var(--good-soft); color: var(--good); }

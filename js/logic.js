@@ -207,6 +207,68 @@
 
   const itemName = (meal, choice) => (choice ? `${meal.name} (${choice.label})` : meal.name);
 
+  // ---------- Meal choices <-> the manager's form ----------
+  // The form shows each choice's FULL price and macros (easier than +/-); the meal stores the differences.
+  const CHOICE_ROWS = 5;
+
+  /** A meal's choices as form rows: { label, rows: [{ id, name, price, cal, protein, carbs, fat, swapFrom, swapTo }] }. */
+  function choicesToForm(meal) {
+    const list = mealChoices(meal);
+    const rows = list.map((c) => {
+      const m = itemMacros(meal, c);
+      return { id: c.id, name: c.label || "", price: itemPrice(meal, c), ...m,
+        swapFrom: (c.swap && c.swap.item) || "", swapTo: (c.swap && c.swap.to) || "" };
+    });
+    while (rows.length < CHOICE_ROWS) rows.push({ id: "", name: "", price: "", cal: "", protein: "", carbs: "", fat: "", swapFrom: "", swapTo: "" });
+    return { label: list.length ? optionLabel(meal) : "", rows };
+  }
+
+  const slugId = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "choice";
+
+  /**
+   * Form rows → meal.options. Rows without a name are skipped. The first named row is the default
+   * (the meal exactly as listed). Blank numbers mean "same as the meal". Returns { options, errors }.
+   * `oldMeal` keeps existing choice ids when a name is unchanged, so past orders still match.
+   */
+  function formToOptions(form, meal, oldMeal) {
+    const errors = [];
+    const label = String((form && form.label) || "").trim();
+    const named = ((form && form.rows) || []).map((r) => ({ ...r, name: String(r.name || "").trim() })).filter((r) => r.name);
+    if (!named.length) return { options: [], errors };
+    if (named.length < 2) errors.push("Choices: add at least two (for example Beef bacon and No bacon), or clear them all.");
+    if (!label) errors.push('Choices: give them a name, like "Bacon" or "Rice".');
+    const oldIds = new Map(mealChoices(oldMeal).map((c) => [String(c.label).toLowerCase(), c.id]));
+    const used = new Set();
+    const ingItems = new Set((meal.ingredients || []).map((i) => String(i.item).toLowerCase()));
+    const blank = (v) => v === "" || v == null;
+    const choices = named.map((r, i) => {
+      let id = oldIds.get(r.name.toLowerCase()) || slugId(r.name);
+      while (used.has(id)) id = `${id}-${i + 1}`;
+      used.add(id);
+      const c = { id, label: r.name };
+      if (i === 0) return c; // default = the meal as listed
+      const price = blank(r.price) ? meal.price : Number(r.price);
+      if (!(price > 0)) errors.push(`Choices: "${r.name}" needs a price above $0.`);
+      if (round2(price - meal.price)) c.price = round2(price - meal.price);
+      const macros = {};
+      for (const k of MACRO_KEYS) {
+        if (blank(r[k])) continue;
+        const v = Number(r[k]);
+        if (!(v >= 0)) { errors.push(`Choices: "${r.name}" ${k} must be 0 or more.`); continue; }
+        const d = Math.round(v - (Number(meal.macros[k]) || 0));
+        if (d) macros[k] = d;
+      }
+      if (Object.keys(macros).length) c.macros = macros;
+      const from = String(r.swapFrom || "").trim().toLowerCase();
+      if (from) {
+        if (!ingItems.has(from)) errors.push(`Choices: "${r.name}" swaps "${from}", but that isn't in the ingredient list.`);
+        c.swap = { item: from, to: String(r.swapTo || "").trim().toLowerCase() };
+      }
+      return c;
+    });
+    return { options: [{ id: slugId(label), label, choices }], errors };
+  }
+
   function orderTotals(order, menuById, settings) {
     // Quantity deals count every choice of a meal together (2 beef + 1 turkey bagels = 3 bagels).
     const mealQty = new Map();
@@ -623,6 +685,9 @@
     itemMacros,
     itemIngredients,
     itemName,
+    CHOICE_ROWS,
+    choicesToForm,
+    formToOptions,
     formatIngredient,
     shoppingList,
     prepCounts,
