@@ -1575,6 +1575,12 @@
               <div class="field"><label for="s-pick">Pickup discount (%)</label><input type="number" id="s-pick" name="pickupDiscountPct" min="0" max="100" step="1" value="${s.pickupDiscountPct}" /></div>
               <div class="field"><label for="s-tax">Sales tax (%)</label><input type="number" id="s-tax" name="taxRatePct" min="0" max="30" step="0.01" value="${s.taxRatePct}" /></div>
             </div>
+            <div class="row">
+              <div class="field"><label for="s-free">Free delivery at (meals)</label><input type="number" id="s-free" name="freeDeliveryMeals" min="0" max="60" step="1" value="${s.freeDeliveryMeals || 0}" /></div>
+              <div class="field"><label for="s-min">Minimum meals per online order</label><input type="number" id="s-min" name="minMeals" min="0" max="60" step="1" value="${s.minMeals || 0}" /></div>
+            </div>
+            <label class="check" style="margin-bottom:12px"><input type="checkbox" name="pickupOnline" ${s.pickupOnline !== false ? "checked" : ""}/> Offer pickup on the order page</label>
+            <span class="small muted" style="display:block;margin:-6px 0 12px">Add-ons (meals under the add-on price below) don't count toward free delivery or the minimum. Use 0 to turn either off. You can still enter pickup orders yourself.</span>
             <fieldset class="field" style="border:0;padding:0;margin:0 0 12px">
               <legend class="label-text">Quantity pricing <span class="muted">(more of the same meal, lower price each)</span></legend>
               <div class="row">
@@ -1584,9 +1590,9 @@
               <div class="row">
                 <div class="field"><label for="s-t2q">Tier 2: at least (meals)</label><input type="number" id="s-t2q" name="tier2Qty" min="0" max="50" step="1" value="${tierVal(s, 1, "minQty")}" /></div>
                 <div class="field"><label for="s-t2o">Tier 2: $ off each</label><input type="number" id="s-t2o" name="tier2Off" min="0" step="0.5" value="${tierVal(s, 1, "off")}" /></div>
-                <div class="field"><label for="s-tmin">Only meals priced at least ($)</label><input type="number" id="s-tmin" name="qtyTierMinPrice" min="0" step="0.5" value="${s.qtyTierMinPrice || 0}" /></div>
+                <div class="field"><label for="s-tmin">Add-on price: meals under ($)</label><input type="number" id="s-tmin" name="qtyTierMinPrice" min="0" step="0.5" value="${s.qtyTierMinPrice || 0}" /></div>
               </div>
-              <span class="small muted">Counts copies of one meal in an order. Leave a tier at 0 to turn it off.</span>
+              <span class="small muted">Counts copies of one meal in an order. Leave a tier at 0 to turn it off. Add-ons stay full price.</span>
             </fieldset>
             <div class="field">
               <span class="label-text">Friday orders</span>
@@ -2225,6 +2231,9 @@
           .map(([q, off]) => ({ minQty: Math.round(q), off: L.round2(off) }))
           .filter((t) => t.minQty >= 2 && t.off > 0),
         qtyTierMinPrice: nonNeg("qtyTierMinPrice", 0),
+        freeDeliveryMeals: Math.round(nonNeg("freeDeliveryMeals", 0)),
+        minMeals: Math.round(nonNeg("minMeals", 0)),
+        pickupOnline: fd.get("pickupOnline") === "on",
       };
       render();
       persist({ type: "settings", settings: db.settings }).then((ok) => ok && toast("Settings saved."));
