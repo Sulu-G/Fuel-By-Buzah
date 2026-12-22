@@ -327,3 +327,26 @@ test("prep counts split by choice; shopping list swaps the bacon", () => {
   assert.equal(get("crumbled beef bacon"), 4);
   assert.equal(get("crumbled turkey bacon"), 2);
 });
+
+test("choice form round-trips: full numbers in the form, differences on the meal", () => {
+  const f = L.choicesToForm(bagel);
+  assert.equal(f.label, "Bacon");
+  assert.equal(f.rows.length, L.CHOICE_ROWS);
+  assert.deepEqual([f.rows[1].name, f.rows[1].cal, f.rows[1].protein, f.rows[1].price], ["Turkey bacon", 533, 48, 13]);
+  const { options, errors } = L.formToOptions(f, bagel, bagel);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(options[0].choices, bagel.options[0].choices);
+});
+
+test("formToOptions: blank = same as the meal, price differences, checks", () => {
+  const form = { label: "Protein", rows: [
+    { name: "Chicken" }, { name: "Double chicken", price: "16", protein: "70", cal: "", carbs: "", fat: "" },
+    { name: "Shrimp", swapFrom: "nope", swapTo: "shrimp" }, { name: "" }, { name: "" } ] };
+  const meal = { price: 13, macros: { cal: 500, protein: 40, carbs: 50, fat: 10 }, ingredients: [{ item: "chicken" }] };
+  const r = L.formToOptions(form, meal, null);
+  assert.equal(r.options[0].choices[1].price, 3);
+  assert.deepEqual(r.options[0].choices[1].macros, { protein: 30 });
+  assert.ok(r.errors.some((e) => /isn't in the ingredient list/.test(e)));
+  assert.deepEqual(L.formToOptions({ label: "", rows: [{ name: "" }] }, meal, null), { options: [], errors: [] });
+  assert.ok(L.formToOptions({ label: "", rows: [{ name: "Only one" }] }, meal, null).errors.length === 2);
+});
